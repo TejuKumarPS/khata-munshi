@@ -26,3 +26,33 @@ ready/credit: 14 of 14
 ready/payment: 11 of 11
 unclear: 2 of 2
 
+## Held-out test, first run (prompt-v1)
+
+File: test.jsonl
+Exact match: 28 of 30
+
+answer: 4 of 4
+needs_choice: 1 of 1
+needs_choice/credit: 2 of 2
+needs_new_customer/credit: 2 of 2
+ready/cancel_last: 2 of 2
+ready/change_amount: 2 of 2
+ready/credit: 9 of 10
+ready/payment: 5 of 6
+unclear: 1 of 1
+
+## After fixes (no longer held-out)
+
+File: test.jsonl
+Exact match: 29 of 30
+
+answer: 4 of 4
+needs_choice: 1 of 1
+needs_choice/credit: 1 of 2
+needs_new_customer/credit: 2 of 2
+ready/cancel_last: 2 of 2
+ready/change_amount: 2 of 2
+ready/credit: 10 of 10
+ready/payment: 6 of 6
+unclear: 1 of 1
+
