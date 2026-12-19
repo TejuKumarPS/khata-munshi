@@ -71,8 +71,9 @@ last_call = {}
 
 class HttpError(RuntimeError):
     def __init__(self, code, body, wait):
-        super().__init__(f"HTTP {code}: {body}")
+        super().__init__(f"HTTP {code}: {body[:300]}")
         self.code, self.wait = code, wait
+        self.body = body
 
 
 def retry_after(e, default):
@@ -94,7 +95,7 @@ def _post_json(url, payload, headers, timeout):
         with urllib.request.urlopen(req, timeout=timeout) as res:
             return json.loads(res.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
-        body = e.read().decode("utf-8", errors="replace")[:300]
+        body = e.read().decode("utf-8", errors="replace")[:8000]
         raise HttpError(e.code, body, retry_after(e, 20)) from e
 
 

@@ -417,6 +417,13 @@ def test_agent_is_told_when_a_name_is_missing_and_a_busy_model_is_tried_again(sh
     assert len(sent) == 5 and "no new_customer_name" in json.loads(sent[4][0].data)["messages"][3]["content"]
 
 
+def test_agent_reads_an_answer_that_groq_refused(shop, keys):
+    body = json.dumps({"error": {"code": "tool_use_failed", "failed_generation": json.dumps(
+        {"entries": [entry("cancel_last", ["c009"])], "reply_text": "", "reply_language": "en"})}})
+    sent = keys([urllib.error.HTTPError("u", 400, "no", {}, io.BytesIO(body.encode()))])
+    assert ask("cancel the last entry of Kamla")["action"] == "cancel_last" and len(sent) == 1
+
+
 def test_agent_question(shop, keys):
     keys([proposed(reply="Kitne ka chawal tha? Save kar doon?", is_question=True, english_text="How much was the rice?")])
     r = ask("Sunita ne chawal liya hai")

@@ -132,6 +132,21 @@ NAMELESS = {"error": "An entry has no customer_ids and no new_customer_name. Add
                      "entry if it repeats another one, or leave entries empty and ask who it is for."}
 
 
+def _written_out(error):
+    """
+    The answer in a Groq "tool_use_failed" error. The model sometimes writes the right arguments as plain
+    text. Groq refuses that, but sends the text along, which saves asking again.
+    """
+    try:
+        text = json.loads(error.body)["error"]["failed_generation"]
+        found = json.loads(text)
+        found = found.get("arguments", found)
+        found = json.loads(found) if isinstance(found, str) else found
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return None
+    return found if isinstance(found, dict) and "entries" in found and not _nameless(found) else None
+
+
 def _talk(name, model, url, key, messages, tools, left, temperature):
     """One model, up to MAX_ROUNDS calls. Returns (proposal, rounds)."""
     looked_up = []
@@ -145,7 +160,13 @@ def _talk(name, model, url, key, messages, tools, left, temperature):
             body["reasoning_effort"] = "low"
         if left() < 1:
             raise TimeoutError("no time left")
-        data = llm._post_json(url, body, {"authorization": f"Bearer {key}"}, min(llm.CALL_S, left()))
+        try:
+            data = llm._post_json(url, body, {"authorization": f"Bearer {key}"}, min(llm.CALL_S, left()))
+        except llm.HttpError as e:
+            found = _written_out(e) if e.code == 400 else None
+            if not found:
+                raise
+            return {**found, "looked_up": looked_up}, n
         message = data["choices"][0]["message"]
         calls = message.get("tool_calls") or []
         for call in calls:
