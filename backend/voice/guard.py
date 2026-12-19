@@ -216,6 +216,11 @@ def check(p, customers, transcript, lang, history, get_balance, get_entries):
             a["customer_ids"] = [i for i in a["customer_ids"] if i in by_id]
             if not a["customer_ids"]:
                 return _say("no_one", lang, transcript, listen=True)
+        if len(a["customer_ids"]) > 1:
+            # "Which Ramesh?" is only about people called Ramesh.
+            names = [by_id[i]["name"].lower() for i in a["customer_ids"]]
+            same = max(names, key=names.count)
+            a["customer_ids"] = [i for i, n in zip(a["customer_ids"], names) if n == same or names.count(same) == 1]
         if a["intent"] not in ("credit", "payment", "change_amount", "cancel_last", "query_balance"):
             return None
         new = a["intent"] == "credit" or (a["intent"] == "payment" and a["new_customer_name"].lower() in joining)

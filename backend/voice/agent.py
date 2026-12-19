@@ -191,7 +191,7 @@ def run(transcript, lang, customers, history, tools):
     ]
     # A second try for a model that was overloaded or that wrote a broken tool call. Both pass quickly.
     models = [(*m, 0) for m in llm.chat_models()]
-    for name, model, url, key, temperature in models + [(*m[:4], 0.3) for m in models]:
+    for name, model, url, key, temperature in models:
         if left() < (9 if temperature else 1.5):
             break
         if llm.resting(model):
@@ -201,6 +201,8 @@ def run(transcript, lang, customers, history, tools):
             proposal, rounds = _talk(name, model, url, key, messages, tools, left, temperature)
         except Exception as e:
             llm.rest(model, e)
+            if not temperature and isinstance(e, llm.HttpError) and e.code in (400, 500, 502, 503):
+                models.append((name, model, url, key, 0.3))
             print(f"agent {model} error:", repr(e)[:300])
             continue
         now = time.time()
