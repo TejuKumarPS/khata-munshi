@@ -51,6 +51,7 @@ const router = createHashRouter([
         ],
       },
       { path: 'login', lazy: async () => ({ Component: (await import('./account/Login')).Login }) },
+      { path: 'register', lazy: async () => ({ Component: (await import('./account/Login')).Login }) },
       { path: 'setup', lazy: async () => ({ Component: (await import('./account/Setup')).Setup }) },
       {
         path: 'app',

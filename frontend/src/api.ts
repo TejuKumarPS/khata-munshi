@@ -1,5 +1,5 @@
 /** All network calls. With VITE_USE_MOCK=true every call is answered by mock.ts instead. */
-import { AccountError, ACCOUNTS_ON, endSession, idToken } from './account/session'
+import { AccountError, ACCOUNTS_ON, endSession, idToken, isDemo } from './account/session'
 import type { Backend } from './lib/types'
 
 const BASE = (import.meta.env.VITE_API_BASE ?? '').replace(/\/$/, '')
@@ -30,9 +30,9 @@ async function request(url: string, init: RequestInit): Promise<Response> {
   }
 }
 
-/** The login token, once real login is on. Before that, and during the switch, the demo key goes along too. */
+/** The login token of a real account. Until every route accepts it, the demo key goes along too. */
 async function token(): Promise<string | null> {
-  if (!ACCOUNTS_ON) return null
+  if (!ACCOUNTS_ON || isDemo()) return null
   try {
     return await idToken()
   } catch (cause) {

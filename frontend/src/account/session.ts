@@ -3,18 +3,22 @@ import { SHOP } from '../lib/format'
 
 /**
  * Login with an Amazon Cognito user pool, over its public HTTPS API.
- * It switches on when VITE_REQUIRE_LOGIN is "true". Without it, or on sample data, there is one demo login,
- * checked in the browser. That login protects nothing: it only lets people try the app.
+ * Accounts work as soon as VITE_USER_POOL_CLIENT_ID is set, except on sample data.
+ * Beside them there is one demo login, checked in the browser. It protects nothing: it only lets people try the app.
+ * VITE_REQUIRE_LOGIN="true" takes the demo login away, for when the API accepts nothing but login tokens.
  * The app client needs ALLOW_USER_PASSWORD_AUTH and ALLOW_REFRESH_TOKEN_AUTH, and no secret.
  */
 const CLIENT = import.meta.env.VITE_USER_POOL_CLIENT_ID ?? ''
 // A pool ID starts with its region: ap-south-1_XXXXXXXXX.
 const REGION = (import.meta.env.VITE_USER_POOL_ID ?? '').split('_')[0] || 'ap-south-1'
 const API = (import.meta.env.VITE_API_BASE ?? '').replace(/\/$/, '')
-export const ACCOUNTS_ON = import.meta.env.VITE_REQUIRE_LOGIN === 'true' && import.meta.env.VITE_USE_MOCK !== 'true'
+const REQUIRED = import.meta.env.VITE_REQUIRE_LOGIN === 'true' && import.meta.env.VITE_USE_MOCK !== 'true'
+export const ACCOUNTS_ON = REQUIRED || (CLIENT !== '' && import.meta.env.VITE_USE_MOCK !== 'true')
+export const DEMO_ON = !REQUIRED
 export const DEMO = { id: 'demo', password: 'demo123' } as const
 
 interface Session {
+  /** Empty for the demo login, which has no token. */
   idToken: string
   refreshToken: string
   /** Milliseconds since 1970. */
@@ -31,7 +35,8 @@ const listeners = new Set<() => void>()
 
 function restore(): Session | null {
   try {
-    return JSON.parse(localStorage.getItem(KEY) ?? 'null') as Session | null
+    const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Session | null
+    return saved && !saved.idToken && !DEMO_ON ? null : saved
   } catch {
     return null
   }
@@ -100,12 +105,13 @@ async function cognito<T>(action: string, body: Record<string, unknown>): Promis
   return data
 }
 
-export const signUp = (name: string, email: string, password: string) =>
-  cognito('SignUp', {
+/** Returns true when the account can log in at once, without a code from the email. */
+export const signUp = async (name: string, email: string, password: string): Promise<boolean> =>
+  (await cognito<{ UserConfirmed?: boolean }>('SignUp', {
     Username: email,
     Password: password,
     UserAttributes: [{ Name: 'email', Value: email }, { Name: 'name', Value: name }],
-  })
+  })).UserConfirmed === true
 export const confirmEmail = (email: string, code: string) =>
   cognito('ConfirmSignUp', { Username: email, ConfirmationCode: code })
 export const resendCode = (email: string) => cognito('ResendConfirmationCode', { Username: email })
@@ -136,8 +142,8 @@ const nameOf = (shop: { name?: string; shop_name?: string } | null) => shop?.sho
 
 /** Signs in and looks up the shop. Returns false when this account has no shop yet. */
 export async function signIn(email: string, password: string): Promise<boolean> {
-  if (!ACCOUNTS_ON) {
-    const id = email.trim().toLowerCase()
+  const id = email.trim().toLowerCase()
+  if (DEMO_ON && (!ACCOUNTS_ON || id === DEMO.id)) {
     if (id !== DEMO.id || password !== DEMO.password) throw new AccountError('wrong', 'That ID and password do not match.')
     keep({ idToken: '', refreshToken: '', expires: 0, email: DEMO.id, shopName: SHOP })
     return true
@@ -175,7 +181,7 @@ export const ENDED = 'Your session ended. Please log in again.'
 
 /** Call this when the server refuses `token`. A late answer about an older token must not end a newer session. */
 export function endSession(token: string) {
-  if (session?.idToken !== token) return
+  if (!token || session?.idToken !== token) return
   ended = true
   keep(null)
 }
@@ -203,6 +209,9 @@ async function refresh(old: Session): Promise<string> {
   }
 }
 let refreshing: Promise<string> | null = null
+
+/** True for the demo login, which has no token to send. */
+export const isDemo = () => session?.idToken === ''
 
 /** A valid ID token, refreshed quietly when it is about to run out. Calls made together share one refresh. */
 export async function idToken(): Promise<string> {

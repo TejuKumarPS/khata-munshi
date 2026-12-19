@@ -92,24 +92,26 @@ Edit `frontend/.env` and restart `npm run dev`:
 | `VITE_API_BASE` | The API Gateway URL, with no slash at the end |
 | `VITE_DEMO_KEY` | The value your API expects in the `x-demo-key` header. Remove it once every route uses login |
 | `VITE_STREAMING` | `true` only once `frontend/src/stream.js` exists (see docs/API.md) |
-| `VITE_REQUIRE_LOGIN` | `true` turns on real accounts. Anything else keeps the demo login |
+| `VITE_REQUIRE_LOGIN` | `true` allows real accounts only. Anything else also offers the demo shop |
 | `VITE_USER_POOL_ID` | The login pool, from `docs/aws-resources.md`. Not the identity pool, which is only for live transcription |
 | `VITE_USER_POOL_CLIENT_ID` | The login pool's app client, from the same file |
 
 Add `http://localhost:5173` to the CORS origins of API Gateway and of the S3 audio bucket. Every `VITE_` value ends up in public JavaScript, so never put a real secret in one.
 
-### Real login is built but switched off
+### Login and register
 
-For now there is one demo login (`demo` / `demo123`), checked in the browser. It protects nothing, and the API never sees it. It goes away when `VITE_REQUIRE_LOGIN` is `true`.
+With `VITE_USER_POOL_ID` and `VITE_USER_POOL_CLIENT_ID` set and sample mode off, people can register, confirm their email with a code, log in, and reset a forgotten password. Amazon Cognito does all of it. The app never stores a password.
 
-With real login on, every call carries `authorization: Bearer <ID token>`. If the server answers 401, the app goes back to the login page and says the session ended. This has been tested only with made-up server replies. To finish login:
+Beside that there is a demo login: **Try the demo shop**, or `demo` / `demo123`. It is checked in the browser and protects nothing. `VITE_REQUIRE_LOGIN=true` removes it. Sample mode has only the demo login.
 
-1. **B:** answer `OPTIONS` requests with 200 and no login, on every route including `/voice/...`. Browsers send one before each real call.
-2. **B:** check that the app client allows `ALLOW_USER_PASSWORD_AUTH` and `ALLOW_REFRESH_TOKEN_AUTH`.
-3. **B:** put the Cognito authorizer on every route except `OPTIONS` and the two health checks.
-4. **C:** set `VITE_REQUIRE_LOGIN=true`, rebuild and redeploy.
+Calls from a real account carry `authorization: Bearer <ID token>`. If the server answers 401, the app goes back to the login page and says the session ended. The screens have been tested only with made-up server replies, not yet with a real new account.
 
-Do steps 3 and 4 together. While a demo key is set, the app sends it along with the token. Until step 3, the key always opens the shared demo shop. Google sign-in is not built yet.
+**Today the API checks the token only on `/me` and `/shop`.** On every other route the demo key opens the shared demo shop, so every account sees the same customers. To give each account its own shop:
+
+1. **B:** put the Cognito authorizer on every route except `OPTIONS` and the two health checks.
+2. **C:** set `VITE_REQUIRE_LOGIN=true`, remove `VITE_DEMO_KEY`, rebuild and redeploy.
+
+Do both together. Google sign-in is not built yet.
 
 ## Rules when changing the code
 

@@ -1,26 +1,73 @@
-.door { position: relative; min-height: 100dvh; display: grid; align-content: center; justify-items: center; gap: 24px; padding: 32px 16px; background: radial-gradient(90vw 70vh at 50% 30%, var(--brand-red-lift), transparent 70%), var(--brand-red); }
-.door > * { position: relative; }
-.door-logo { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; color: #fff; font-weight: 700; font-size: 20px; letter-spacing: -0.01em; }
+/* Login, register and shop setup. Phone first: the shop stands behind the card. From 900px they sit side by side. */
+.door { position: relative; min-height: 100dvh; overflow: clip; display: grid; grid-template: auto auto 1fr / minmax(0, 1fr); color: var(--ink); background: radial-gradient(90vw 60vh at 50% 20%, #cf3440, rgba(189, 36, 48, 0.5) 45%, transparent 80%), linear-gradient(#94131c, #7a0d15); }
+.door-logo { position: relative; z-index: 2; justify-self: start; margin: calc(12px + env(safe-area-inset-top)) 20px 0; display: inline-flex; align-items: center; gap: 10px; min-height: 44px; color: #fff; font-weight: 700; font-size: 18px; letter-spacing: -0.01em; }
 .door-logo img { border-radius: 9px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.4); }
-.door-card { width: 100%; max-width: 420px; padding: 24px 20px; background: #fff; border-radius: var(--r-sheet); box-shadow: 0 24px 60px rgba(50, 0, 5, 0.3); }
-.door-card h1 { font-size: 20px; margin-bottom: 8px; line-height: 1.3; }
-.door-card .soft { font-size: 14px; color: var(--ink-2); margin-bottom: 16px; overflow-wrap: anywhere; }
+
+.door-scene { position: relative; height: clamp(190px, 33svh, 320px); container-type: size; transform-origin: 40% 100%; }
+/* The shop's width, and how tall a person stands beside it. */
+.door-scene > * { --store: min(78cqw, 112cqh); --person: calc(var(--store) * 0.645); }
+.door-sky { position: absolute; left: -25%; width: 150%; bottom: 22cqh; opacity: 0.4; }
+.door-sky img, .door-store img { width: 100%; }
+.door-store { position: absolute; bottom: 0; left: 2cqw; width: var(--store); }
+.door-store > div { position: relative; }
+.door-sign { position: absolute; left: 21%; right: 20.3%; top: 13.3%; height: 16.4%; display: grid; place-items: center; container-type: inline-size; overflow: hidden; color: #7a0d15; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; white-space: nowrap; }
+.door-counter { position: absolute; left: 14%; width: 52%; top: 40%; height: 37.7%; overflow: hidden; }
+.door-counter img { width: 86%; margin: 0 auto; }
+.door-visitor { position: absolute; right: 3cqw; bottom: 0; height: var(--person); width: calc(var(--person) * 0.7); }
+.door-person { position: absolute; inset: 0; transform-origin: 50% 100%; }
+.door-person img { height: var(--person); width: auto; max-width: none; margin: 0 auto; }
+.door-says { position: absolute; right: 0; bottom: calc(100% + 8px); width: max-content; max-width: 210px; padding: 8px 14px; border-radius: 16px 16px 4px 16px; background: #fff; color: var(--ink); font-size: 13px; font-weight: 600; line-height: 1.3; box-shadow: 0 10px 28px rgba(50, 0, 5, 0.3); transform-origin: 100% 100%; }
+/* Slow breathing, so nobody stands frozen. */
+.door-breathe { transform-origin: 50% 100%; animation: door-breathe 3.6s ease-in-out infinite alternate; }
+.door-breathe.late { animation-duration: 4.4s; animation-delay: -2s; }
+@keyframes door-breathe { from { transform: rotate(-0.8deg); } to { transform: rotate(0.8deg) scaleY(1.012); } }
+
+.door-side { position: relative; z-index: 1; margin-top: -18px; padding: 0 16px calc(24px + env(safe-area-inset-bottom)); }
+.door-side > div { max-width: 440px; margin: 0 auto; }
+.door-card { background: #fff; border-radius: 24px; box-shadow: 0 24px 60px rgba(50, 0, 5, 0.34); }
+.door-fit { overflow: hidden; border-radius: 24px; }
+.door-inner { padding: 20px; }
+.door-tabs { display: grid; grid-template-columns: 1fr 1fr; padding: 4px; margin-bottom: 20px; border-radius: var(--r-pill); background: rgba(163, 22, 31, 0.08); }
+.door-tabs button { position: relative; min-height: 44px; border-radius: var(--r-pill); color: var(--brand-red); transition: color 200ms; }
+.door-tabs button[aria-pressed='true'] { color: #fff; }
+.door-tabs span { position: absolute; inset: 0; border-radius: var(--r-pill); background: var(--brand-red); box-shadow: 0 6px 16px rgba(163, 22, 31, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.28); }
+.door-tabs b { position: relative; font-size: 15px; font-weight: 600; }
+.door-card h1 { font-size: 24px; margin-bottom: 4px; line-height: 1.25; letter-spacing: -0.02em; }
+.door-card .soft { font-size: 14px; color: var(--ink-2); margin-bottom: 4px; overflow-wrap: anywhere; }
 .door-card :focus-visible { outline-color: var(--brand-red); }
 .door-card form { display: grid; gap: 16px; margin-top: 12px; }
-.door-card .wide { width: 100%; }
 .wrong { font-size: 13px; color: var(--due); }
 .wrong:empty { display: none; }
-.field small { font-size: 12px; color: var(--ink-3); }
 .peek { position: relative; }
 .field .peek input { padding-right: 52px; }
 .peek button { position: absolute; right: 2px; top: 2px; color: var(--ink-2); }
-.door-links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; margin-top: 8px; }
+.field .digits { font-size: 24px; font-weight: 700; letter-spacing: 0.4em; text-align: center; text-indent: 0.4em; font-variant-numeric: tabular-nums; }
+.rules { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; font-size: 12px; color: var(--ink-3); }
+.rules li { display: flex; align-items: center; gap: 6px; transition: color 200ms; }
+.rules .done { color: var(--got); font-weight: 600; }
+.rules span { flex: none; display: grid; width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--ink-mute); }
+.rules .done span { box-shadow: none; }
+.rules i { display: grid; place-items: center; border-radius: 50%; color: #fff; background: var(--got); }
+.door-links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; margin: 8px 0; }
+.door-links:empty { margin: 8px 0; }
+.door-links:last-child { margin-bottom: -8px; }
 .door-links button { min-height: 44px; font-size: 14px; font-weight: 600; color: var(--brand-red); }
+.door-links button:disabled { color: var(--ink-3); cursor: default; }
 .choices { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; }
 .choices legend { font-size: 13px; font-weight: 600; color: var(--ink-2); padding: 0 0 8px; }
 .choices label { display: flex; gap: 12px; padding: 14px; border: 1px solid #929292; border-radius: var(--r-card); font-size: 13px; color: var(--ink-2); cursor: pointer; }
 .choices label:has(:checked) { border-color: var(--brand-red); box-shadow: inset 0 0 0 1px var(--brand-red); background: rgba(163, 22, 31, 0.04); }
 .choices input { accent-color: var(--brand-red); width: 20px; height: 20px; margin: 0; flex: none; }
 .choices strong { display: block; font-size: 15px; font-weight: 600; color: var(--ink); }
-.demo-note { margin-top: 16px; padding: 12px 14px; border-radius: var(--r-card); background: rgba(163, 22, 31, 0.06); font-size: 14px; color: var(--ink-2); text-align: center; }
-.demo-note strong { color: var(--ink); }
+
+@media (max-height: 700px) and (max-width: 899px) { .door-scene { height: 170px; } }
+@media (min-width: 900px) {
+  .door { grid-template: minmax(0, 1fr) / minmax(0, 1.25fr) minmax(440px, 1fr); background: radial-gradient(60vw 80vh at 34% 62%, #cf3440, rgba(189, 36, 48, 0.5) 45%, transparent 80%), linear-gradient(#94131c, #7a0d15); }
+  .door-logo { position: absolute; left: 12px; top: 8px; font-size: 20px; }
+  .door-scene { position: sticky; top: 0; grid-area: 1 / 1; height: 100dvh; }
+  .door-scene > * { --store: min(90cqw, 104cqh); }
+  .door-sky { left: -8%; width: 125%; bottom: 14cqh; }
+  .door-says { font-size: 16px; max-width: 280px; padding: 12px 18px; right: 8cqw; }
+  .door-side { grid-area: 1 / 2; align-self: center; margin: 0; padding: 32px 48px 32px 16px; }
+  .door-inner { padding: 28px; }
+}
