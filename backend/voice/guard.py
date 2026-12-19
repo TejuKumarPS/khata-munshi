@@ -90,11 +90,15 @@ def reply_fits(reply, lang, r, people):
     reply = (reply or "").strip()
     if not reply or len(reply) > 240 or not _in_language(reply, lang) or SAVED.search(reply):
         return False
+    if any(c["customer_id"] in reply for c in people) or re.search(r"[\[\](){}_|]", reply):
+        return False  # nothing that only makes sense in writing
     spoken = _sound(reply)
     if any(_sound(c["name"]) not in spoken and (c.get("name_hi") or "\0") not in reply for c in people):
         return False
     lines = [r, *(r.get("more") or [])]
     if r["status"] == "needs_choice":
+        if ASK_SAVE.search(reply):
+            return False
         options = r["candidates"]
         allowed = {m["amount"] for m in lines if m.get("amount")} | {c["balance"] for c in people}
         allowed |= {c.get("amount") for c in options}
@@ -200,9 +204,11 @@ def check(p, customers, transcript, lang, history, get_balance, get_entries):
         # The screen is in English. Without an English version, the spoken line is better than nothing.
         english = english if english and lang != "en" else reply
         fine = [t for t in (reply.strip(), english) if t and len(t) <= 300 and _numbers_ok(t, known, customers)]
+        if any(c["customer_id"] in t for c in customers for t in fine):
+            return None
         if len(fine) < 2 or not _in_language(reply, lang) or SAVED.search(reply):
             return None
-        return {"status": "say", "text": english, "reply": reply.strip(), "listen": asking or "?" in reply,
+        return {"status": "say", "text": english, "reply": reply, "listen": asking or "?" in reply,
                 "lang": lang, "transcript": transcript}
 
     if len(actions) > 4:

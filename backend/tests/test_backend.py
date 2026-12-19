@@ -424,6 +424,13 @@ def test_agent_reads_an_answer_that_groq_refused(shop, keys):
     assert ask("cancel the last entry of Kamla")["action"] == "cancel_last" and len(sent) == 1
 
 
+def test_agent_never_says_ids_or_asks_to_save_a_choice(shop, keys):
+    for reply, fits in (("Ramesh (c002) aur Ramesh (c001) ne 100 liye?", False), ("Ramesh ne 100 liye. Save kar doon?", False),
+                        ("Kaun se Ramesh, dairy wale ya B-block wale?", True)):
+        keys([proposed(entry("credit", ["c001", "c002"], 100), reply=reply)])
+        assert ("reply" in ask("Ramesh ne 100 rupees udhar liye")) == fits, reply
+
+
 def test_agent_question(shop, keys):
     keys([proposed(reply="Kitne ka chawal tha? Save kar doon?", is_question=True, english_text="How much was the rice?")])
     r = ask("Sunita ne chawal liya hai")
