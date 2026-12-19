@@ -45,7 +45,7 @@ Open `.env`, check that it says `VITE_USE_MOCK=true`, then start the app:
 npm run dev
 ```
 
-Open http://localhost:5173 in Chrome or Edge, and allow the microphone when asked. Press `Ctrl+C` in the terminal to stop.
+Open http://localhost:5173 in Chrome or Edge, and log in with ID `demo` and password `demo123`. Allow the microphone when asked. Press `Ctrl+C` in the terminal to stop.
 
 | Problem | Fix |
 | --- | --- |
@@ -92,14 +92,16 @@ Edit `frontend/.env` and restart `npm run dev`:
 | `VITE_API_BASE` | The API Gateway URL, with no slash at the end |
 | `VITE_DEMO_KEY` | The value your API expects in the `x-demo-key` header |
 | `VITE_STREAMING` | `true` only once `frontend/src/stream.js` exists (see docs/API.md) |
-| `VITE_COGNITO_CLIENT_ID` | Turns on the login screens. Leave it out to skip login |
+| `VITE_COGNITO_CLIENT_ID` | Turns on real accounts. Leave it out to use the demo login |
 | `VITE_COGNITO_REGION` | Optional. `ap-south-1` if left out |
 
 Add `http://localhost:5173` to the CORS origins of API Gateway and of the S3 audio bucket. Every `VITE_` value ends up in public JavaScript, so never put a real secret in one.
 
-### Login is built but switched off
+### Real login is built but switched off
 
-The login, sign-up, forgot-password and shop setup screens are ready. They have been tested only with made-up server replies. To finish login:
+For now there is one demo login (`demo` / `demo123`), checked in the browser. It protects nothing, and the API never sees it. It goes away when `VITE_COGNITO_CLIENT_ID` is set.
+
+The real login, sign-up, forgot-password and shop setup screens are ready. They have been tested only with made-up server replies. To finish login:
 
 1. **B:** create the Cognito user pool. The app client needs `ALLOW_USER_PASSWORD_AUTH` and `ALLOW_REFRESH_TOKEN_AUTH`, and no client secret.
 2. **B:** add `GET /me` and `POST /shop`.
