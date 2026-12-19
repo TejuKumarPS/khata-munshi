@@ -6,6 +6,11 @@
 #main { width: 100%; max-width: 480px; display: flex; }
 .page { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 html.sheet-open { overflow: hidden; }
+/* Speak fits the screen, so it never scrolls. Very short screens (a phone on its side) still can. */
+@media (max-width: 999px) and (min-height: 480px) {
+  html:has(.speak) { overflow: hidden; overscroll-behavior: none; }
+  .speak { touch-action: pinch-zoom; }
+}
 
 /* App bar */
 .bar { background: url('./lines.svg') 60% 40% / 1100px auto var(--brand-red); color: #fff; padding: calc(8px + env(safe-area-inset-top)) 16px 0; }
@@ -109,10 +114,11 @@ small { font-size: 12px; color: var(--ink-3); display: block; line-height: 1.4; 
 .actions-dock > *, .fab-dock > *, .tabs-dock > * { pointer-events: auto; }
 .side-logo { display: none; }
 .actions-dock {
-  z-index: var(--z-fab); bottom: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
-  padding: 24px 16px calc(92px + env(safe-area-inset-bottom));
-  background: linear-gradient(rgba(255, 253, 248, 0), var(--paper) 28%);
+  z-index: var(--z-fab); bottom: calc(92px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+  padding: 24px 16px 0;
 }
+/* The fade behind the buttons runs on past the bottom edge. The buttons themselves never touch it. */
+.actions-dock::before { content: ''; position: absolute; z-index: -1; inset: 0 0 -240px; background: linear-gradient(rgba(255, 253, 248, 0), var(--paper) 40px); pointer-events: none; }
 .fab-dock { z-index: var(--z-fab); bottom: calc(92px + env(safe-area-inset-bottom)); display: flex; justify-content: flex-end; padding: 0 16px; }
 
 /* Bottom bar */
@@ -143,13 +149,15 @@ small { font-size: 12px; color: var(--ink-3); display: block; line-height: 1.4; 
 .toast button { min-height: 44px; padding: 0 8px; margin: -8px -8px -8px 4px; font-weight: 600; color: var(--brand-red); }
 
 /* Sheets */
-.sheet-layer { position: fixed; inset: 0; z-index: var(--z-sheet); display: flex; align-items: flex-end; justify-content: center; }
+.sheet-layer { position: fixed; inset: 0; z-index: var(--z-sheet); }
 .scrim { position: absolute; inset: 0; background: rgba(40, 4, 7, 0.42); }
+/* Floats just above the bottom edge, like the tab bar. Phone browsers draw the very edge behind their own bar. */
 .sheet {
-  position: relative; width: 100%; max-width: 480px; max-height: 94dvh; overflow: hidden auto; overscroll-behavior: contain;
-  padding: 0 20px calc(24px + env(safe-area-inset-bottom)); border-radius: var(--r-sheet) var(--r-sheet) 0 0; border-bottom: 0; outline: none;
+  position: fixed; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); margin: 0 auto; max-width: 464px;
+  max-height: calc(100% - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow: hidden auto; overscroll-behavior: contain;
+  padding: 0 20px 20px; border-radius: var(--r-sheet); outline: none;
 }
-.sheet:focus-visible { border-radius: var(--r-sheet) var(--r-sheet) 0 0; }
+.sheet:focus-visible { border-radius: var(--r-sheet); }
 .sheet-grip { display: grid; place-items: center; height: 24px; margin: 0 -20px; touch-action: none; cursor: grab; }
 .sheet-grip span { width: 36px; height: 4px; border-radius: 2px; background: rgba(0, 0, 0, 0.2); }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; min-height: 44px; margin-bottom: 8px; }
@@ -343,10 +351,11 @@ small { font-size: 12px; color: var(--ink-3); display: block; line-height: 1.4; 
   .pane .totals, .pane .balance { margin-top: 12px; height: 100px; align-content: center; }
   .pane .paper.khata { padding-bottom: 104px; }
   .row[aria-current] { background: rgba(163, 22, 31, 0.07); box-shadow: inset 3px 0 0 var(--brand-red); }
-  .fab-dock, .actions-dock { position: absolute; max-width: none; }
-  .fab-dock { bottom: 0; padding: 28px 20px 20px; background: linear-gradient(rgba(255, 253, 248, 0), var(--paper) 28%); }
+  .fab-dock, .actions-dock { position: absolute; max-width: none; bottom: 0; }
+  .fab-dock { padding: 28px 20px 20px; background: linear-gradient(rgba(255, 253, 248, 0), var(--paper) 28%); }
   .fab { width: 100%; }
   .actions-dock { padding: 28px 20px 20px; }
+  .actions-dock::before { bottom: 0; }
   .pane .back { display: none; }
   .pane .bar .bar-name h1 { font-size: 24px; }
   .balance { margin: 12px 0 0; padding: 14px 16px 14px 20px; display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 16px; text-align: left; }
@@ -377,9 +386,7 @@ small { font-size: 12px; color: var(--ink-3); display: block; line-height: 1.4; 
   .speak-say strong { font-size: 24px; }
   .speak-type { width: 560px; justify-self: center; }
 
-  .sheet-layer { align-items: center; }
-  .sheet, .sheet:focus-visible { border-radius: var(--r-sheet); }
-  .sheet { max-width: 440px; max-height: 92dvh; border-bottom: 1px solid rgba(255, 255, 255, 0.35); }
+  .sheet { inset: 0; margin: auto; width: 440px; height: fit-content; max-height: 92%; }
   .sheet-grip { visibility: hidden; height: 16px; }
 }
 @media (min-width: 1000px) and (max-height: 640px) {

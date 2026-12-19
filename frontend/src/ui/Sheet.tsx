@@ -22,7 +22,7 @@ function Panel({ title, onClose, children, quietTitle }: Omit<Props, 'open'>) {
   const still = useReducedMotion()
   const wide = useWide()
   // Up from the edge on a phone; in the middle of the screen on a laptop.
-  const away = still ? { opacity: 0 } : wide ? { opacity: 0, y: 24, scale: 0.97 } : { y: '105%' }
+  const away = still ? { opacity: 0 } : wide ? { opacity: 0, y: 24, scale: 0.97 } : { y: '112%' }
 
   useEffect(() => {
     const before = document.activeElement
