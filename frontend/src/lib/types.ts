@@ -1,0 +1,172 @@
+/** Shapes from the "Shared contract" section of the master roadmap. Money is whole rupees. */
+
+export type EntryType = 'credit' | 'payment'
+export type Action = EntryType | 'change_amount' | 'cancel_last'
+
+export interface CustomerRef {
+  id: string
+  name: string
+  description: string
+}
+
+export interface TargetEntry {
+  entry_id: string
+  type: EntryType
+  amount: number
+  ts: string
+}
+
+export interface Candidate extends CustomerRef {
+  confirm_text: string
+  target_entry?: TargetEntry | null
+  balance_after?: number | null
+}
+
+export interface ReadyResponse {
+  status: 'ready'
+  action: Action
+  customer: CustomerRef
+  amount: number | null
+  note: string
+  target_entry: TargetEntry | null
+  balance_after: number | null
+  readback_text: string
+  transcript: string
+}
+
+export interface ChoiceResponse {
+  status: 'needs_choice'
+  action: Action | 'query_balance'
+  amount: number | null
+  note: string
+  question_text: string
+  candidates: Candidate[]
+  transcript: string
+}
+
+export interface NewCustomerResponse {
+  status: 'needs_new_customer'
+  action: EntryType
+  new_customer_name: string
+  amount: number
+  note: string
+  readback_text: string
+  transcript: string
+}
+
+export interface AnswerResponse {
+  status: 'answer'
+  customer: CustomerRef
+  balance: number
+  readback_text: string
+  transcript: string
+}
+
+export interface UnclearResponse {
+  status: 'unclear'
+  readback_text: string
+  transcript: string
+}
+
+export type InterpretResponse =
+  | ReadyResponse
+  | ChoiceResponse
+  | NewCustomerResponse
+  | AnswerResponse
+  | UnclearResponse
+
+export type ChooseResponse = { status: 'chosen'; customer_id: string } | { status: 'unclear' }
+export type YesNoResponse = { status: 'yes' | 'no' | 'unclear' }
+
+export interface LedgerCustomer {
+  customer_id: string
+  name: string
+  name_hi: string
+  description: string
+  description_hi: string
+  balance: number
+  last_entry_ts: string | null
+  days_since_last_entry: number
+  overdue: boolean
+}
+
+export interface Ledger {
+  customers: LedgerCustomer[]
+  total_due: number
+}
+
+export interface Entry {
+  entry_id: string
+  ts: string
+  type: EntryType
+  amount: number
+  note: string
+  voided: boolean
+  voided_reason?: string | null
+}
+
+export interface Reminder {
+  customer_id: string
+  name: string
+  balance: number
+  days_since_last_entry: number
+  message_hi: string
+  whatsapp_url: string
+}
+
+export interface Summary {
+  date: string
+  total_credit: number
+  total_paid: number
+  entries_count: number
+  total_due: number
+  top_dues: { name: string; balance: number }[]
+  text_hi: string
+}
+
+export interface SaveEntryBody {
+  action: Action
+  customer_id: string
+  amount?: number
+  note?: string
+  transcript: string
+  entry_id?: string
+}
+
+export interface SaveEntryResponse {
+  ok: true
+  entry_id: string
+  balance: number
+}
+
+export interface CreateCustomerBody {
+  name: string
+  name_hi: string
+  description: string
+}
+
+export interface SpeakResponse {
+  audio_base64: string
+  content_type: string
+}
+
+/** Everything the app can ask the backend for. `api.ts` and `mock.ts` both implement it. */
+export interface Backend {
+  getUploadUrl(ext: string): Promise<{ upload_url: string; s3_key: string }>
+  uploadAudio(url: string, blob: Blob): Promise<void>
+  startTranscribe(s3Key: string): Promise<{ job_name: string }>
+  pollTranscript(job: string): Promise<string>
+  interpret(transcript: string): Promise<InterpretResponse>
+  interpretChoice(transcript: string, candidates: CustomerRef[]): Promise<ChooseResponse>
+  interpretYesNo(transcript: string): Promise<YesNoResponse>
+  speak(text: string): Promise<SpeakResponse>
+  saveEntry(body: SaveEntryBody): Promise<SaveEntryResponse>
+  createCustomer(body: CreateCustomerBody): Promise<{ customer_id: string; name: string }>
+  getLedger(): Promise<Ledger>
+  getEntries(customerId: string): Promise<{ entries: Entry[] }>
+  getReminders(): Promise<{ reminders: Reminder[] }>
+  refreshReminders(): Promise<{ reminders: Reminder[] }>
+  getSummary(): Promise<Summary>
+  refreshSummary(): Promise<Summary>
+  resetDemo(): Promise<{ ok: true }>
+}
