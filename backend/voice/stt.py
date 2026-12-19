@@ -13,7 +13,10 @@ from shared import llm
 
 URL = "https://api.groq.com/openai/v1/audio/transcriptions"
 MODEL = os.environ.get("WHISPER_MODEL", "whisper-large-v3")
-GOODS = "udhaar, baaki, wapas, diye, jama, hisaab, dal, atta, chawal, cheeni, chai patti, doodh, biscuit, tel, sabun"
+GOODS = (
+    "udhaar, baaki, wapas, jama, hisaab, dal, atta, chawal, cheeni, chai patti, doodh, biscuit, tel, sabun, "
+    "Lays, Kurkure, Parle-G, Maggi, Amul, Surf Excel"
+)
 MAX_BYTES = 4_000_000
 MIN_BYTES = 1_200
 # Anything outside English and Hindi letters: Whisper sometimes writes spoken Hindi in Urdu letters.

@@ -501,19 +501,21 @@ def _add_entries(lines: List[Dict[str, Any]], transcript: str, request_id: str) 
 
 
 def _correct_last(cid: str, action: str, body: Dict[str, Any]) -> Dict[str, Any]:
-    """Changes or cancels the newest entry. Nothing is deleted: the old one is marked as voided."""
+    """Changes or cancels one entry, the newest unless another is named. Nothing is deleted: the old one is marked as voided."""
     target_id = (body.get("entry_id") or "").strip()
     change = action == "change_amount"
     new_amount = parse_amount(body.get("amount")) if change else 0
 
     def build():
         cust = _customer_or_error(cid)
+        if change and not target_id:
+            raise ValueError("entry_id is required")
         old = latest_entry(cid)
-        if not old:
-            raise ValueError("there is no entry to change" if change else "no active entry to cancel")
+        if old and target_id and old["entry_id"] != target_id:
+            old = next((e for e in entries_for(cid) if e["entry_id"] == target_id and not e.get("voided")), None)
         # Also stops a repeated cancel from taking out the entry before it.
-        if old["entry_id"] != target_id and (change or target_id):
-            raise ValueError("only the newest non-voided entry can be changed")
+        if not old:
+            raise ValueError("there is no such entry to change" if change else "no active entry to cancel")
         sign = 1 if old["type"] == "credit" else -1
         before = _balance_of(cust)
         after = before + sign * (new_amount - int(old["amount"]))

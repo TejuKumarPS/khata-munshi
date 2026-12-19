@@ -5,8 +5,10 @@ import uuid
 
 import boto3
 from botocore.config import Config
-from shared import db, http, llm
+from shared import db, http, llm, numbers
+import agent
 import decide as D
+import guard
 import stt
 
 REGION = "ap-south-1"
@@ -122,15 +124,124 @@ def interpret(data):
     if mode == "yesno":
         return yesno(transcript)
     if mode == "choose":
-        cid = llm.choose_customer(transcript, data.get("candidates") or [])
+        cid = choose(transcript, data.get("candidates") or [])
         return {"status": "chosen", "customer_id": cid} if cid else {"status": "unclear"}
     if not transcript:
         return {"status": "unclear", "readback_text": D.T_UNCLEAR, "transcript": ""}
-    ids = data.get("customer_ids")
+    if isinstance(data.get("customers"), list):
+        return ask_agent(data, transcript)
+    return one_shot(transcript, data.get("customer_ids"))
+
+
+def one_shot(transcript, ids=None):
+    """The older way: one answer from one model, without tools. Also the way for Bedrock."""
     # Without the app's list there is no way to tell if the kept one is out of date.
     customers = shop_customers(ids) if isinstance(ids, list) else db.list_customers()
     out = llm.interpret_entry(transcript, customers)
     return D.decide(out, customers, transcript, db.latest_entry, db.balance)
+
+
+GENERIC = numbers.words("""the one who has that this which wala wali wale waala ka ke ki ko se ne hai hain is of in with from and
+  it him her to a an please ji haan yes woh wo jo jiska jiske वाला वाली वाले का के की को से ने है हैं वो वह जो जिसका जी""")
+MORE = {"more", "most", "higher", "highest", "bigger", "zyada", "jyada", "bada", "ज्यादा", "बड़ा"}
+LESS = {"less", "least", "lower", "lowest", "smaller", "kam", "chhota", "कम", "छोटा"}
+
+
+def choose(transcript, candidates):
+    """Which of the candidates was meant. None asks again: a generic "the one" is never an answer."""
+    w = numbers.words(transcript)
+    candidates = [c for c in candidates if isinstance(c, dict) and isinstance(c.get("id"), str)]
+    balances = {c["id"]: c["balance"] for c in candidates if isinstance(c.get("balance"), int)}
+    names = {x for c in candidates for x in numbers.words(str(c.get("name", "")))}
+    if not [x for x in w if x not in GENERIC and x not in names]:
+        return None
+    said = [n for n in numbers.said(transcript) if n > 9]
+    if said and balances:
+        match = [cid for cid, bal in balances.items() if bal in said]
+        return match[0] if len(match) == 1 else None
+    if len(balances) == len(candidates) > 1 and len(set(balances.values())) == len(balances):
+        for wanted, pick in ((MORE, max), (LESS, min)):
+            if {numbers.fold(x) for x in wanted} & set(w):
+                return pick(balances, key=balances.get)
+    return llm.choose_customer(transcript, candidates)
+
+
+def shop_for_agent(sent):
+    """
+    Our own customers, with the balances the app shows. Those are only for the model to read: every
+    amount that is shown or saved is worked out from the database.
+    """
+    sent = {c["id"]: c for c in sent if isinstance(c, dict) and isinstance(c.get("id"), str)}
+    rows = []
+    for c in shop_customers(list(sent)):
+        balance = sent.get(c["customer_id"], {}).get("balance")
+        rows.append({**c, "balance": balance if type(balance) is int else None})
+    return rows
+
+
+def read_history(turns):
+    rows = []
+    for t in turns if isinstance(turns, list) else []:
+        if isinstance(t, dict):
+            said, did = (str(t.get(k) or "").replace("\n", " ")[:300] for k in ("said", "did"))
+            rows.append({"said": said, "did": did})
+    return rows[-4:]
+
+
+def ask_agent(data, transcript):
+    lang = data.get("lang")
+    if lang not in guard.LANGS:
+        lang = numbers.language(transcript, str(data.get("language") or ""))
+    customers = shop_for_agent(data["customers"])
+    history = read_history(data.get("history"))
+    known = {c["customer_id"]: c for c in customers}
+    entries, balances = {}, {}
+
+    def entries_of(cid):
+        if cid not in entries:
+            entries[cid] = db.entries_for(cid)
+        return entries[cid]
+
+    def balance_of(cid):
+        if cid not in balances:
+            balances[cid] = db.balance(cid)
+        return balances[cid]
+
+    def get_last_entries(args):
+        cid = args.get("customer_id")
+        if cid not in known:
+            return {"error": "no such customer"}
+        n = max(1, min(10, D._int(args.get("n")) or 5))
+        return [
+            {"entry_id": e["entry_id"], "type": e["type"], "amount": int(e["amount"]), "note": e.get("note", ""),
+             "date": db.ist_day(e["ts"])}
+            for e in entries_of(cid) if not e.get("voided")
+        ][:n]
+
+    def find_customers(args):
+        wanted = numbers.words(str(args.get("query") or ""))
+        rows = []
+        for c in customers:
+            text = numbers.words(" ".join(str(c.get(k) or "") for k in ("name", "name_hi", "description")))
+            hits = sum(any(t.startswith(x) or x.startswith(t) for t in text) for x in wanted)
+            if hits:
+                rows.append((hits, c))
+        rows.sort(key=lambda r: -r[0])
+        found = []
+        for _, c in rows[:8]:
+            last = next((e for e in entries_of(c["customer_id"]) if not e.get("voided")), None)
+            found.append({"id": c["customer_id"], "name": c["name"], "description": c.get("description", ""),
+                          "balance": balance_of(c["customer_id"]), "last_entry": db.ist_day(last["ts"]) if last else None})
+        return found
+
+    proposal = agent.run(
+        transcript, lang, customers, history,
+        {"find_customers": find_customers, "get_last_entries": get_last_entries},
+    )
+    result = guard.check(proposal, customers, transcript, lang, history, balance_of, entries_of) if proposal else None
+    if not result and not proposal and llm.MODEL_ID:
+        result = {**one_shot(transcript, list(known)), "lang": lang}
+    return result or {"status": "unclear", "readback_text": D.T_UNCLEAR, "transcript": transcript, "lang": lang}
 
 
 def lambda_handler(event, context):

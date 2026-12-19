@@ -1,0 +1,192 @@
+"""
+The shop assistant. It reads what the shopkeeper said, may look things up, and proposes entries.
+Its tools only read. It never saves anything: decide.py checks every proposal, and the shopkeeper confirms.
+"""
+
+import json
+import time
+from datetime import datetime, timedelta, timezone
+
+from shared import llm
+
+MAX_ROUNDS = 3
+MAX_LISTED = 120
+
+SYSTEM = """You are the munshi (bookkeeper) of a small Indian kirana shop. The shopkeeper speaks to you in English, Hindi or Hinglish. Understand what they mean, then call propose. Sentences come from speech to text, so quietly fix mishearings using CUSTOMERS and common shop goods (doll -> dal, lace -> Lays, sures -> Suresh).
+
+You get CUSTOMERS with the balance each one owes, RECENT (the last turns of this talk, oldest first) and TODAY. Balances are already there, so most turns need no lookup: call propose at once. Use get_last_entries only to change or cancel an entry that is older than the newest one, or when asked what someone bought. Use find_customers only when a name is not in CUSTOMERS.
+
+ENTRIES, one for each thing that happened:
+- credit: the customer took goods, or money is put on their account (took, bought, liya, udhaar, likh do, "X ko 50 ka diya").
+- payment: the customer gave money (paid, gave 50, diye, wapas, jama, chuka diya). "X se 200 mile" is also a payment from X.
+- "paid everything", "cleared it", "poora de diya", "hisaab khatam", "given all their amount": payment with full_balance true and no amount. One entry per customer named.
+- change_amount: an already saved entry had a wrong amount. amount is the right one.
+- cancel_last: remove a saved entry. "Cancel what I just said" means the customer in the last RECENT turn.
+- query_balance: how much someone owes. Always use this for the balance of a named customer.
+- new_customer: goods on credit for a name that is clearly not in CUSTOMERS. Give new_customer_name in English letters, the amount, and a description only if one was said.
+
+WHO: customer_ids holds one id when you are sure. Names can be said with a description, or by balance: "the Ramesh with 1200", "zyada wala" (owes more), "kam wala" (owes less). If only a shared name was said, put ALL matching ids: the app then asks which one. Never pick one by guessing. Never invent an id.
+MEMORY: "and 50 more for milk", "usne 20 diye", "same for Pooja" refer to RECENT. Propose only the new part if the last turn was saved. If it is still waiting for a yes, propose the complete corrected list instead.
+AMOUNTS: whole rupees that were said. Never guess or work out one that was not said. dedh sau 150, dhai sau 250, saade teen sau 350, saath 60, saat 7, pachaas 50, ek sau bees 120.
+NOTE: the goods in one to three English words, with brands spelled right: Lays, Kurkure, Parle-G, Maggi, Amul, Surf Excel, Tata Salt. cheeni is sugar, chawal is rice, doodh is milk, tel is oil; atta and dal stay. Empty if no goods were named.
+
+When the amount or the meaning is missing or unclear, leave entries empty and ask ONE short question in reply_text. For a general question about the khata, answer it in reply_text with numbers you were given, entries empty, is_question false. If the sentence has nothing to do with the shop, leave entries and reply_text empty.
+
+REPLY: reply_text is spoken aloud in REPLY_LANGUAGE: hi = Hindi in Devanagari letters, hinglish = Hindi in English letters, en = Indian English. Warm, 1 or 2 short sentences, about 15 words. Say names and amounts, amounts as digits. Nothing is saved yet, so end by asking if you should save. Never say it is saved. When you ask for something missing, ask only that, not whether to save.
+- en: "Got it, Imran took Lays for 50. Save it?"
+- hi: "जी, प्रिया ने पूरे 180 दे दिए। सेव कर दूँ?"
+- hinglish: "Haan ji, Priya ne poore 180 de diye. Save kar doon?"
+english_text: the same in English, only when entries is empty. It is shown on the screen."""
+
+_ENTRY = {
+    "type": "object",
+    "properties": {
+        "action": {
+            "type": "string",
+            "enum": ["credit", "payment", "change_amount", "cancel_last", "query_balance", "new_customer"],
+        },
+        "customer_ids": {
+            "type": "array", "items": {"type": "string"},
+            "description": "One id when sure. Every possible id when the name is shared. Empty for a new customer.",
+        },
+        "new_customer_name": {"type": "string"},
+        "new_customer_description": {"type": "string"},
+        "new_customer_phone": {"type": "string", "description": "Only if 10 digits were said"},
+        "amount": {"type": "integer"},
+        "full_balance": {"type": "boolean", "description": "The customer paid all they owe"},
+        "entry_id": {"type": "string", "description": "From get_last_entries, to change or cancel an older entry"},
+        "note": {"type": "string"},
+    },
+    "required": ["action", "customer_ids"],
+}
+
+
+def _tool(name, description, properties, required):
+    return {"type": "function", "function": {
+        "name": name, "description": description,
+        "parameters": {"type": "object", "properties": properties, "required": required},
+    }}
+
+
+TOOLS = [
+    _tool("find_customers", "Customers whose name or description matches, with balance and last entry date.",
+          {"query": {"type": "string"}}, ["query"]),
+    _tool("get_last_entries", "The newest entries of one customer.",
+          {"customer_id": {"type": "string"}, "n": {"type": "integer"}}, ["customer_id"]),
+    _tool("propose", "Your final answer.", {
+        "entries": {"type": "array", "items": _ENTRY},
+        "reply_text": {"type": "string"},
+        "reply_language": {"type": "string", "enum": ["hi", "en", "hinglish"]},
+        "is_question": {"type": "boolean", "description": "reply_text asks the shopkeeper for something missing"},
+        "english_text": {"type": "string", "description": "Required when entries is empty"},
+    }, ["entries", "reply_text", "reply_language"]),
+]
+
+
+def _line(c):
+    bal = c.get("balance")
+    owes = "" if bal is None else f"owes {bal}" if bal > 0 else f"paid {-bal} in advance" if bal < 0 else "owes 0"
+    parts = [c["customer_id"], c["name"], c.get("description", ""), owes]
+    hindi = c.get("name_hi", "")
+    if hindi and hindi != c["name"]:
+        parts[1] += f" ({hindi})"
+    if c.get("phone"):
+        parts.append("has phone")
+    return " | ".join(p for p in parts if p)
+
+
+def _user(transcript, lang, customers, history):
+    today = datetime.now(timezone(timedelta(hours=5, minutes=30))).strftime("%A, %d %B %Y")
+    rows = customers
+    if len(rows) > MAX_LISTED:
+        rows = sorted(rows, key=lambda c: -(c.get("balance") or 0))[:MAX_LISTED]
+    listed = "\n".join(map(_line, rows))
+    if len(rows) < len(customers):
+        listed += f"\n({len(customers) - len(rows)} more, use find_customers)"
+    total = sum(max(0, c.get("balance") or 0) for c in customers)
+    recent = "\n".join(f'- said: "{h["said"]}" -> {h["did"]}' for h in history) or "(nothing yet)"
+    return (
+        f"CUSTOMERS:\n{listed}\nAll together they owe {total}.\n\nTODAY: {today}\n\nRECENT:\n{recent}\n\n"
+        f"REPLY_LANGUAGE: {lang}\nSENTENCE: {transcript}"
+    )
+
+
+def _arguments(call):
+    try:
+        args = json.loads(call["function"].get("arguments") or "{}")
+    except (json.JSONDecodeError, TypeError):
+        args = {}
+    return args if isinstance(args, dict) else {}
+
+
+def _talk(name, model, url, key, messages, tools, left):
+    """One model, up to MAX_ROUNDS calls. Returns (proposal, rounds)."""
+    looked_up = []
+    for n in range(1, MAX_ROUNDS + 1):
+        last = n == MAX_ROUNDS
+        body = {
+            "model": model, "messages": messages, "tools": TOOLS, "temperature": 0, "max_tokens": 1200,
+            "tool_choice": {"type": "function", "function": {"name": "propose"}} if last else "required",
+        }
+        if name == "gemini" or "gpt-oss" in model:
+            body["reasoning_effort"] = "low"
+        if left() < 1:
+            raise TimeoutError("no time left")
+        data = llm._post_json(url, body, {"authorization": f"Bearer {key}"}, min(llm.CALL_S, left()))
+        message = data["choices"][0]["message"]
+        calls = message.get("tool_calls") or []
+        for call in calls:
+            if call["function"]["name"] == "propose":
+                return {**_arguments(call), "looked_up": looked_up}, n
+        if not calls:
+            # Some models answer in plain JSON instead of calling the tool.
+            plain = llm._json(message.get("content") or "")
+            if "entries" in plain:
+                return {**plain, "looked_up": looked_up}, n
+            raise RuntimeError("no tool call")
+        # Sent back exactly as it came: Gemini needs its own signature in there.
+        messages = [*messages, message]
+        for call in calls:
+            tool = tools.get(call["function"]["name"])
+            result = tool(_arguments(call)) if tool else {"error": "no such tool"}
+            looked_up.append(result)
+            messages.append({
+                "role": "tool", "tool_call_id": call.get("id", ""),
+                "content": json.dumps(result, ensure_ascii=False, default=str),
+            })
+    raise RuntimeError("no proposal")
+
+
+def run(transcript, lang, customers, history, tools):
+    """
+    The proposal of the first model that gives one, or None.
+    tools: {"find_customers": f(args), "get_last_entries": f(args)}, both read-only.
+    """
+    started = time.time()
+
+    def left():
+        return llm.BUDGET_S - (time.time() - started)
+
+    messages = [
+        {"role": "system", "content": SYSTEM},
+        {"role": "user", "content": _user(transcript, lang, customers, history)},
+    ]
+    for name, model, url, key in llm.chat_models():
+        if left() < 1.5:
+            break
+        if llm.resting(model):
+            continue
+        t = time.time()
+        try:
+            proposal, rounds = _talk(name, model, url, key, messages, tools, left)
+        except Exception as e:
+            llm.rest(model, e)
+            print(f"agent {model} error:", repr(e)[:300])
+            continue
+        now = time.time()
+        llm.last_call.update(
+            provider=name, model=model, rounds=rounds,
+            llm_ms=round((now - t) * 1000), chain_ms=round((now - started) * 1000),
+        )
+        return proposal
+    return None

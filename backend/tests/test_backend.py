@@ -295,3 +295,124 @@ def test_customers_are_kept_for_a_minute(shop, monkeypatch):
     new = db.add_customer({"name": "Kiran"})["customer_id"]
     assert new in [c["customer_id"] for c in voice.shop_customers([*ids, new])]
     assert len(reads) == 2
+
+
+# ---------------------------------------------------------------- the agent
+
+def called(name, args, **more):
+    call = {"id": "t1", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}, **more}
+    return {"choices": [{"message": {"role": "assistant", "tool_calls": [call]}}]}
+
+
+def proposed(*entries, reply="", **more):
+    return called("propose", {"entries": list(entries), "reply_text": reply, "reply_language": "en", **more})
+
+
+def entry(action, who, amount=None, **more):
+    return {"action": action, "customer_ids": who, **({"amount": amount} if amount else {}), **more}
+
+
+def ask(text, **more):
+    sent = [{"id": c["customer_id"], "balance": 1} for c in CUSTOMERS]
+    return voice.interpret({"transcript": text, "customers": sent, **more})
+
+
+def test_agent_full_balance_comes_from_the_database(shop, keys):
+    sent = keys([proposed(entry("payment", ["c005"], 999, full_balance=True), reply="Got it, Priya paid 180. Save it?")])
+    r = ask("Priya has paid all the money and finished it")
+    assert (r["status"], r["action"], r["amount"], r["balance_after"]) == ("ready", "payment", 180, 0)
+    assert r["reply"] == "Got it, Priya paid 180. Save it?" and r["lang"] == "en"
+    body = json.loads(sent[0][0].data)
+    assert body["model"] == "openai/gpt-oss-120b" and body["tool_choice"] == "required"
+
+
+def test_agent_two_full_payments(shop, keys):
+    keys([proposed(entry("payment", ["c011"], full_balance=True), entry("payment", ["c006"], full_balance=True),
+                   reply="Got it, Pooja and Aslam paid everything. Save it?")])
+    r = ask("Pooja and Aslam have given all their amount")
+    assert (r["amount"], r["more"][0]["amount"], r["more"][0]["customer"]["id"]) == (500, 640, "c006")
+    assert "reply" not in r  # it leaves out the amounts on the card
+
+
+def test_agent_looks_things_up_and_falls_back(shop, keys):
+    last = db.latest_entry("c009")
+    sent = keys([http_error(503), called("get_last_entries", {"customer_id": "c009", "n": 3}, extra_content={"s": 1}),
+                 proposed(entry("cancel_last", ["c009"], entry_id=last["entry_id"]), reply="Kamla ki entry hata doon?")])
+    r = ask("Kamla ki entry hata do")
+    assert (r["action"], r["target_entry"]["entry_id"], r["lang"]) == ("cancel_last", last["entry_id"], "hinglish")
+    again = json.loads(sent[2][0].data)["messages"]
+    assert again[2]["tool_calls"][0]["extra_content"] == {"s": 1} and last["entry_id"] in again[3]["content"]
+    assert llm.last_call["provider"] == "gemini" and llm.last_call["rounds"] == 2
+
+
+def test_agent_stops_after_three_rounds(shop, keys):
+    look = called("find_customers", {"query": "ramesh"})
+    sent = keys([look, look, look])
+    os.environ["FALLBACK2_KEY"] = ""
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(llm, "chat_models", lambda: [("x", "m", "https://x/", "k")])
+        assert ask("hello")["status"] == "unclear"
+    assert len(sent) == 3
+    assert json.loads(sent[2][0].data)["tool_choice"]["function"]["name"] == "propose"
+
+
+def test_agent_cannot_invent(shop, keys):
+    keys([proposed(entry("credit", ["c003"], 500)), proposed(entry("credit", ["c999"], 50)),
+          proposed(entry("payment", [], 50, new_customer_name="Mahesh")),
+          proposed(entry("credit", ["c006"], 270)), proposed(entry("payment", ["c007"], full_balance=True))])
+    assert ask("Sunita took rice")["text"] == "How much was it?"
+    assert ask("Someone took 50")["text"] == "Who is this for?"
+    assert ask("Mahesh paid 50")["status"] == "say"
+    assert ask("Aslam ne do sau saath ka chawal liya")["amount"] == 260
+    assert ask("Geeta cleared it")["text"] == "Geeta owes nothing right now."
+
+
+def test_agent_reply_must_match_the_card(shop, keys):
+    for reply, fits in (("Got it, Sunita took 50. Save it?", True), ("Got it, Sunita took 60. Save it?", False),
+                        ("Got it, Sunita paid 50. Save it?", False), ("Got it, Kamla took 50. Save it?", False),
+                        ("Saved 50 for Sunita. Anything else?", False), ("सुनीता ने 50 लिए। सेव कर दूँ?", False)):
+        keys([proposed(entry("credit", ["c003"], 50), reply=reply)])
+        assert ("reply" in ask("Sunita took 50")) == fits, reply
+    keys([proposed(entry("credit", ["c003"], 50), reply="सुनीता ने 50 का दूध लिया। सेव कर दूँ?")])
+    r = ask("सुनीता ने पचास का दूध लिया", language="hindi")
+    assert r["lang"] == "hi" and r["reply"].startswith("सुनीता")
+
+
+def test_agent_paying_too_much_is_asked_about(shop, keys):
+    keys([proposed(entry("payment", ["c012"], 100), reply="Got it, Deepak paid 100. Save it?")] * 2)
+    r = ask("Deepak paid 100")
+    assert r["advance"] and r["balance_after"] == -25 and "reply" not in r
+    assert "advance" not in ask("Deepak paid 100 advance")
+
+
+def test_agent_which_ramesh_paid_everything(shop, keys):
+    keys([proposed(entry("payment", ["c001", "c002"], full_balance=True), reply="Which Ramesh, dairy or B-block?")])
+    r = ask("Ramesh paid everything")
+    assert r["status"] == "needs_choice" and r["amount"] is None
+    assert [(c["amount"], c["balance_after"]) for c in r["candidates"]] == [(450, 0), (1200, 0)]
+
+
+def test_agent_question(shop, keys):
+    keys([proposed(reply="Kitne ka chawal tha? Save kar doon?", is_question=True, english_text="How much was the rice?")])
+    r = ask("Sunita ne chawal liya hai")
+    assert (r["status"], r["text"], r["reply"], r["listen"]) == ("say", "How much was the rice?", "Kitne ka chawal tha?", True)
+
+
+def test_choosing_by_balance_and_never_by_default(keys):
+    two = [{"id": "c001", "name": "Ramesh", "description": "dairy wala", "balance": 550},
+           {"id": "c002", "name": "Ramesh", "description": "bhaiya, B-block", "balance": 1200}]
+    sent = keys([])
+    assert voice.choose("the one who has 1200 rupees debt", two) == "c002"
+    assert voice.choose("zyada wala", two) == "c002" and voice.choose("kam wala", two) == "c001"
+    for nothing in ("the one", "Ramesh", "wo wala", "the one who has 300"):
+        assert voice.choose(nothing, two) is None
+    assert not sent
+
+
+def test_an_older_entry_can_be_cancelled(shop):
+    first = db.save_entry({"action": "credit", "customer_id": "c003", "amount": 70})
+    db.save_entry({"action": "credit", "customer_id": "c003", "amount": 10})
+    assert db.save_entry({"action": "cancel_last", "customer_id": "c003", "entry_id": first["entry_id"]})["balance"] == 310
+    assert same_as_entries("c003") == 310
+    with pytest.raises(ValueError):
+        db.save_entry({"action": "cancel_last", "customer_id": "c003", "entry_id": first["entry_id"]})

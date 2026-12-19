@@ -52,7 +52,7 @@ Examples, with CUSTOMERS e1 Ramesh (dairy wala), e2 Ramesh (bhaiya, B-block), e3
 
 CHOOSE_SYSTEM = """A shopkeeper was asked which customer they meant. They answered with a short phrase in Hinglish or English.
 Return ONLY one JSON object: {"customer_id": "<id from the list or null>"}.
-Match by description words (dairy wala, bhaiya, B-block) or by position (pehla or pehle wala or first = first, doosra or dusra or second = second, teesra or third = third). Return null if the answer fits none of them."""
+Match by description words (dairy wala, bhaiya, B-block) by what they owe, or by position (pehla or pehle wala or first = first, doosra or dusra or second = second, teesra or third = third). "The one" alone says nothing. Return null if the answer fits none of them, or more than one."""
 
 REMINDER_SYSTEM = """You write a short payment reminder in simple English from a kirana shopkeeper to a customer.
 Two short sentences. Polite and respectful. Start with the customer's name. Mention the exact amount in rupees using digits. No threats. No emojis.
@@ -177,6 +177,39 @@ def groq_key():
     return next((k for k in keys if k.startswith("gsk_")), "")
 
 
+def chat_models():
+    """
+    The models that can use tools, best first: (name, model, url, key). All of them take the same OpenAI
+    style request, Gemini too. The small Groq model comes last, because it gets some Hindi amounts wrong.
+    """
+    found = []
+    for n in (1, 2, 3):
+        try:
+            slot = _slot(n)
+        except ValueError as e:
+            print("fallback skipped:", e)
+            continue
+        if not slot:
+            continue
+        kind, model, url, key = slot
+        if kind == "gemini":
+            url = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+        found.append(("gemini" if kind == "gemini" else url.split("/")[2], model, url, key))
+    if groq_key():
+        found.append(("api.groq.com", FAST_MODEL, "https://api.groq.com/openai/v1/chat/completions", groq_key()))
+    return found
+
+
+def resting(model):
+    return time.time() < _resting.get(model, 0)
+
+
+def rest(model, error):
+    """Leaves a model alone for as long as it asked, after "too many requests"."""
+    if isinstance(error, HttpError) and error.code == 429:
+        _resting[model] = time.time() + error.wait
+
+
 _bedrock_retry_at = 0.0
 # A model that said "too many requests" is left alone until it is ready again.
 _resting = {}
@@ -297,7 +330,7 @@ def interpret_entry(transcript, customers):
 
 def choose_customer(transcript, candidates):
     lines = "\n".join(
-        f'{c["id"]} | {c["name"]} | {c.get("description", "")}' for c in candidates
+        f'{c["id"]} | {c.get("name", "")} | {c.get("description", "")} | owes {c.get("balance", "?")}' for c in candidates
     )
     try:
         out = _json(
