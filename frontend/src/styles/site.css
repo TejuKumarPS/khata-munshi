@@ -46,7 +46,7 @@ html.lenis, html.lenis body { height: auto; }
 .sign { font-size: min(5.4vw, 2.8svh); }
 .counter { position: absolute; left: 22%; width: 52%; top: 40%; height: 37.7%; overflow: hidden; }
 .counter img { width: 86%; margin: 0 auto; }
-.shop-wave { position: absolute; left: 1%; width: 25%; top: 51.5%; height: 8%; padding: 0 3%; border-radius: var(--r-pill); color: var(--brand-red); }
+.shop-wave { position: absolute; left: 7.5%; width: 18.5%; top: 51.5%; height: 8%; padding: 0 3%; border-radius: var(--r-pill); color: var(--brand-red); }
 .sacks { width: min(58vw, 30svh); left: -5vw; bottom: 0; }
 .crates { display: none; }
 .can { width: min(16vw, 8svh); right: 3vw; bottom: 0.5svh; }
@@ -179,6 +179,7 @@ html.lenis, html.lenis body { height: auto; }
   .skyline { left: auto; right: -8%; width: min(96%, 150svh); bottom: calc(var(--shop) * 0.29); opacity: 0.5; mask-image: linear-gradient(90deg, transparent 18%, #000 52%); }
   .street { left: auto; right: -6%; width: min(98%, 155svh); bottom: 3svh; opacity: 0.9; mask-image: linear-gradient(90deg, transparent 4%, #000 46%); }
   .store { width: var(--shop); left: auto; margin: 0; right: max(3vw, calc((100vw - 1560px) / 2)); bottom: 2.5svh; }
+  .shop-wave { left: 1%; width: 25%; }
   .sign { font-size: calc(var(--shop) * 0.05); }
   .sacks { width: calc(var(--shop) * 0.46); left: auto; right: calc(var(--shop) * 0.93); bottom: 0; }
   .crates { display: block; width: calc(var(--shop) * 0.2); left: var(--left); bottom: 1.5svh; }
