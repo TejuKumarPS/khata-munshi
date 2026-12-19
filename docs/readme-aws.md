@@ -1,0 +1,32 @@
+# AWS Architecture & Operations Summary (for README)
+
+All services run serverless in **Asia Pacific (Mumbai), `ap-south-1`**.
+
+## AWS Services Used
+
+| Service | Role in Khata Munshi |
+| --- | --- |
+| **Amazon API Gateway (HTTP API)** | Single entry point (`khata-api`) with CORS, rate throttling (`20` req/s, burst `40`), and Cognito JWT verification (`khata-cognito`) |
+| **AWS Lambda (`khata-data`, `khata-voice`)** | Python 3.12 serverless compute separating fast ledger/data calls from slower voice/AI calls |
+| **Amazon DynamoDB** | On-demand tables (`khata_shops`, `khata_customers`, `khata_entries` with `by_day` GSI, `khata_reminders`, `khata_summaries`) with `<shop_id>#` key prefixing for per-account isolation |
+| **Amazon S3** | Private audio bucket with Block Public Access enabled, CORS for presigned `PUT`/`GET`, and a 1-day lifecycle expiry (`expire-1-day`) |
+| **Amazon Transcribe** | Speech-to-text for Hindi, English, and Hinglish (batch + optional live streaming) |
+| **Amazon Bedrock** | Converse API extracts structured intent/customer/amount JSON only; deterministic code validates every field and writes all spoken text |
+| **Amazon Polly** | Neural voice `Kajal` (`hi-IN`) speaks readbacks, balance answers, and daily summaries |
+| **Amazon Cognito** | User Pool (`khata-web`) for email/password login + JWT tokens; Identity Pool (`khata-identity-pool`) with guest IAM role restricted solely to Transcribe streaming |
+| **Amazon EventBridge Scheduler** | Daily 9:00 AM IST reminders job and 9:00 PM IST summary job targeting `khata-data` |
+| **Amazon CloudWatch & SNS** | Dashboard (`khata-munshi`), Lambda error logs, and `khata-data-errors` / `khata-voice-errors` email alarms |
+
+## Privacy & Security
+
+* **Per-account isolation:** Every customer, entry, reminder, and summary partition key is prefixed with `<shop_id>#`, where `shop_id` comes strictly from the verified Cognito token's `sub` claim (never from the request body).
+* **Open health checks only:** `GET /health` and `GET /voice/health` stay unauthenticated for uptime checks; all data routes require auth (legacy `x-demo-key` is removed at cutover).
+* **Voice privacy:** Uploaded audio recordings are automatically deleted from S3 after 1 day via lifecycle policy, and reminders open WhatsApp without storing customer phone numbers.
+* **No keys in git:** Only public identifiers (API URL, User Pool ID, App Client ID, Identity Pool ID) are documented; secrets and tokens are excluded from the repository.
+* **Known hackathon shortcuts:** Demo customers are fictional; both Lambdas currently share `khata-lambda-role` (production should use separate least-privilege roles per Lambda).
+
+## Measured Performance & Cost
+
+* **Warm ledger read (`GET /ledger`):** `90 ms` (`225 ms` on first call), well under the `500 ms` target.
+* **30-way parallel burst test:** `26/30` returned `200`; `4` returned `503 Service Unavailable` under the new AWS account's burst/concurrency limit.
+* **Cost:** Serverless pay-per-use with a `10 USD` monthly AWS Budget alert (fill in exact Cost Explorer total before final submission).

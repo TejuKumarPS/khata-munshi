@@ -42,9 +42,20 @@ All customer/entry/reminder/summary partition keys are prefixed with `<shop_id>#
 | **IAM Users** | `khata-a`, `khata-b`, `khata-c` | Global (IAM) | Console/CLI access for the 3 team members (delete after hackathon) |
 | **AWS Budget** | Monthly cost budget (`10 USD`) | Billing | Email alert to all 3 team members |
 
-## Scheduled & Monitoring Resources (Pending / To Update)
+## Scheduled, Security & Monitoring Resources
 
-* **API Gateway Authorizer:** `khata-cognito` (JWT, issuer `https://cognito-idp.ap-south-1.amazonaws.com/ap-south-1_Hj4MeNtgN`, audience `thgi64a6uku746gmrtkfjifem`)
-* **EventBridge Schedules:** `khata-reminders-daily` (`0 9 * * ? *` IST), `khata-summary-daily` (`0 21 * * ? *` IST)
-* **API Throttling:** `$default` stage rate/burst caps (`20` / `40`)
-* **CloudWatch:** Dashboard `khata-munshi` + Lambda error alarms (SNS)
+| Resource | Name / Setting | Region | Purpose |
+| --- | --- | --- | --- |
+| **API Gateway Authorizer** | `khata-cognito` (JWT, issuer `https://cognito-idp.ap-south-1.amazonaws.com/ap-south-1_Hj4MeNtgN`, audience `thgi64a6uku746gmrtkfjifem`) | `ap-south-1` | Verifies Cognito ID tokens before invoking Lambda (attached to `GET /me` and `POST /shop`; catch-all cutover pending with Person C) |
+| **EventBridge Schedule** | `khata-reminders-daily` (`0 9 * * ? *`, `Asia/Kolkata`) | `ap-south-1` | Invokes `khata-data` with `{"task": "reminders"}` daily at 9:00 AM IST |
+| **EventBridge Schedule** | `khata-summary-daily` (`0 21 * * ? *`, `Asia/Kolkata`) | `ap-south-1` | Invokes `khata-data` with `{"task": "summary"}` daily at 9:00 PM IST |
+| **API Throttling** | `$default` stage: rate `20`, burst `40` | `ap-south-1` | Caps runaway API/Bedrock usage |
+| **CloudWatch Dashboard** | `khata-munshi` | `ap-south-1` | Tracks Lambda invocations, errors, duration, and API Gateway metrics |
+| **CloudWatch Alarms** | `khata-data-errors`, `khata-voice-errors` (`Errors >= 1` in 5m) | `ap-south-1` | SNS email alerts on Lambda errors |
+
+## Latest Verification Snapshot (Dec 19, 2026)
+
+* **Failure checks:** Missing/bad key → `401`; `>500` char `/speak` → `400`; amount `0`/`-5` → `400`; unknown customer `c999` → `400`; bad JSON → `400`.
+* **Latency (`GET /ledger`):** `225 ms` (call 1), `90 ms` (warm call 2).
+* **30-way parallel burst (`GET /ledger`):** `26` × `200`, `4` × `503 Service Unavailable` (new-account Lambda burst/concurrency throttling limit during verification).
+* **Multi-shop isolation:** Verified `demo` (12 customers), `test1@example.com` (12 customers), and `test2@example.com` (0 customers).
