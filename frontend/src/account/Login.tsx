@@ -152,7 +152,7 @@ export function Login() {
     } else if (step === 'forgot') {
       await forgotPassword(email)
       setPassword('')
-      to('reset', 'We sent a code to your email.')
+      to('reset', `If ${email} has an active account, a code is on its way.`)
     } else {
       await resetPassword(email, get('code'), password)
       await enter()
