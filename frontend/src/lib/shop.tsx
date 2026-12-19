@@ -65,6 +65,8 @@ interface ShopValue {
   resetShop: () => Promise<void>
   findCustomer: (id: string) => LedgerCustomer | undefined
   kept: Kept
+  /** False while the ledger does not send phone numbers back, so there is nothing to show or change. */
+  phones: boolean
 }
 
 const ShopContext = createContext<ShopValue | null>(null)
@@ -109,9 +111,11 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     [data],
   )
 
+  const phones = data?.customers.some((c) => 'phone' in c) ?? false
+
   const value = useMemo(
-    () => ({ ledger, version, lastSaved, noteSaved, resetShop, findCustomer, kept }),
-    [ledger, version, lastSaved, noteSaved, resetShop, findCustomer, kept],
+    () => ({ ledger, version, lastSaved, noteSaved, resetShop, findCustomer, kept, phones }),
+    [ledger, version, lastSaved, noteSaved, resetShop, findCustomer, kept, phones],
   )
   return <ShopContext value={value}>{children}</ShopContext>
 }

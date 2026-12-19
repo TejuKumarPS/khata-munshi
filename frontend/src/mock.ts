@@ -2,7 +2,9 @@
  * Sample backend. It follows the shared contract and the demo shop seed table, so the app
  * runs without AWS. Sentences are read by lib/read.ts.
  */
+import { normalizePhone } from './lib/phone'
 import { readChoice, readSentence } from './lib/read'
+import { whatsapp } from './lib/sentences'
 import type {
   Backend,
   Entry,
@@ -20,6 +22,7 @@ interface Person {
   name_hi: string
   description: string
   description_hi: string
+  phone: string | null
 }
 type SeedEntry = [type: EntryType, amount: number, daysAgo: number, note: string]
 type SeedPerson = [id: string, name: string, hi: string, about: string, aboutHi: string, rows: SeedEntry[]]
@@ -77,7 +80,7 @@ export function createMockBackend({ pace = 1, now = Date.now }: MockOptions = {}
 
   const seed = () => {
     people = SEED.map(([id, name, name_hi, description, description_hi]) => ({
-      id, name, name_hi, description, description_hi,
+      id, name, name_hi, description, description_hi, phone: null,
     }))
     entries = SEED.flatMap(([customer_id, , , , , rows]) =>
       rows.map(([type, amount, daysAgo, note]) => ({
@@ -119,7 +122,7 @@ export function createMockBackend({ pace = 1, now = Date.now }: MockOptions = {}
         const days = last ? Math.floor((now() - Date.parse(last.ts)) / DAY) : 0
         return {
           customer_id: p.id, name: p.name, name_hi: p.name_hi,
-          description: p.description, description_hi: p.description_hi,
+          description: p.description, description_hi: p.description_hi, phone: p.phone,
           balance, last_entry_ts: last?.ts ?? null, days_since_last_entry: days,
           overdue: balance > 0 && days >= OVERDUE_DAYS,
         }
@@ -134,7 +137,7 @@ export function createMockBackend({ pace = 1, now = Date.now }: MockOptions = {}
       return {
         customer_id: c.customer_id, name: c.name, balance: c.balance,
         days_since_last_entry: c.days_since_last_entry, message_hi,
-        whatsapp_url: `https://wa.me/?text=${encodeURIComponent(message_hi)}`,
+        whatsapp_url: whatsapp(message_hi, c.phone),
       }
     }),
   })
@@ -177,7 +180,7 @@ export function createMockBackend({ pace = 1, now = Date.now }: MockOptions = {}
       const r = await readSentence(transcript, ledger().customers, async (id) => entriesOf(id))
       nextHeard =
         r.status === 'needs_choice' ? 'dairy wala'
-        : r.status === 'ready' || r.status === 'needs_new_customer' ? 'haan sahi hai'
+        : r.status === 'ready' || (r.status === 'needs_new_customer' && r.new_customer_phone) ? 'haan sahi hai'
         : null
       return r
     },
@@ -218,11 +221,23 @@ export function createMockBackend({ pace = 1, now = Date.now }: MockOptions = {}
       nextHeard = null
       return { ok: true, entry_id, balance: balanceOf(person.id) }
     },
-    async createCustomer({ name, name_hi, description }) {
+    async createCustomer({ name, name_hi, description, phone: raw }) {
       await delay(300)
+      const phone = raw ? normalizePhone(raw) : null
+      if (raw && !phone) throw new Error('not a mobile number')
+      const same = phone && people.find((p) => p.phone === phone)
+      if (same) return { customer_id: same.id, name: same.name, existing: true }
       const id = `c${String(people.length + 1).padStart(3, '0')}`
-      people.push({ id, name, name_hi, description, description_hi: description })
-      return { customer_id: id, name }
+      people.push({ id, name, name_hi, description, description_hi: description, phone })
+      return { customer_id: id, name, existing: false }
+    },
+    async setPhone(id, raw) {
+      await delay(300)
+      const phone = normalizePhone(raw)
+      const person = people.find((p) => p.id === id)
+      if (!person || !phone || people.some((p) => p.phone === phone && p.id !== id)) throw new Error('phone not saved')
+      person.phone = phone
+      return { customer_id: id, phone }
     },
     async getLedger() {
       await delay(380)

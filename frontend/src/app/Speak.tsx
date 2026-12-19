@@ -1,6 +1,6 @@
 import { GearSixIcon, KeyboardIcon, MicrophoneIcon, PaperPlaneTiltIcon, StopIcon } from '@phosphor-icons/react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useAccount } from '../account/session'
 import { micLevel } from '../audio'
 import { possessive, rupees } from '../lib/format'
@@ -87,8 +87,7 @@ export function Speak() {
   const { noteSaved, findCustomer } = useShop()
   const { toast, setQuiet } = useShell()
   const { shopName } = useAccount()
-  const balanceOf = useCallback((id: string) => findCustomer(id)?.balance, [findCustomer])
-  const flow = useVoiceFlow(noteSaved, balanceOf)
+  const flow = useVoiceFlow(noteSaved, findCustomer)
   const { phase, cancel } = flow
   const [typing, setTyping] = useState(false)
   const [text, setText] = useState('')

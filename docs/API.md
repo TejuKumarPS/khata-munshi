@@ -25,7 +25,8 @@ Owners: **A** is voice and AI (Lambda `khata-voice`), **B** is backend and data 
 | `POST /voice/interpret` | A | see below | see below |
 | `GET /ledger` | B | | `{"customers": [...], "total_due"}` |
 | `GET /entries?customer_id=c001` | B | | `{"entries": [...]}`, newest first |
-| `POST /customers` | B | `{"name", "name_hi", "description"}` | `{"customer_id", "name"}` |
+| `POST /customers` | B | `{"name", "name_hi", "description", "phone"}`, phone is optional | `{"customer_id", "name", "phone"}` |
+| `POST /customers/phone` | B, not built yet | `{"customer_id", "phone"}` | `{"customer_id", "phone"}` |
 | `POST /entries` | B | see below | `{"ok": true, "entry_id", "balance"}` |
 | `POST /speak` | B | `{"text", "lang": "hi-IN"}` | `{"audio_base64", "content_type": "audio/mpeg"}` |
 | `GET /reminders`, `POST /reminders/refresh` | B | | `{"reminders": [...]}` |
@@ -98,6 +99,7 @@ The answer always has a `status` and the `transcript`.
 - `target_entry` is filled only for corrections: `{"entry_id", "type", "amount", "ts"}`, the customer's newest entry that is not voided.
 - For a balance question about two people with one name, `action` is `query_balance` and each `confirm_text` is the answer. Nothing is saved.
 - For a new customer, the app calls `POST /customers` after the yes, then `POST /entries` with the new id.
+- A new customer also has `new_customer_description` and `new_customer_phone`. Each is null if it was not spoken.
 
 ## Interpret, modes `choose` and `yesno`
 
@@ -131,14 +133,16 @@ A change or a cancel marks the old entry `voided`. It stays in the list and the 
 
 | Object | Fields |
 | --- | --- |
-| Ledger customer | `customer_id`, `name`, `name_hi`, `description`, `description_hi`, `balance`, `last_entry_ts`, `days_since_last_entry`, `overdue` |
+| Ledger customer | `customer_id`, `name`, `name_hi`, `description`, `description_hi`, `phone`, `balance`, `last_entry_ts`, `days_since_last_entry`, `overdue` |
 | Entry | `entry_id`, `ts`, `type` (`credit` or `payment`), `amount`, `note`, `voided`, `voided_reason` |
 | Reminder | `customer_id`, `name`, `balance`, `days_since_last_entry`, `message_hi`, `whatsapp_url` |
 | Summary | `date`, `total_credit`, `total_paid`, `entries_count`, `total_due`, `top_dues`, `text_hi` |
 
 - `balance` is credits minus payments, leaving out voided entries. Below zero means the customer paid in advance.
 - `overdue` is true when the balance is above 0 and the last entry was 7 or more days ago.
-- `whatsapp_url` is `https://wa.me/?text=` plus the encoded message, with no phone number.
+- `whatsapp_url` is `https://wa.me/?text=` plus the encoded message, with no phone number. The app builds its own link, with the number when it has one.
+- `phone` is `+91XXXXXXXXXX`, or null. One number belongs to one customer in a shop. The app shows and edits numbers once ledger customers carry this field, which the backend does not send yet.
+- A number that is already taken gets a 400 that ends in `already belongs to NAME`. The app finds that customer and uses them. An answer of `{"customer_id", "name", "existing": true}` works too, and is better when two customers share a name.
 - `top_dues` is a list of `{"name", "balance"}`.
 
 ## Live transcription (A)

@@ -4,11 +4,15 @@ import { NavLink, useNavigate, useSearchParams } from 'react-router'
 import { useAccount } from '../account/session'
 import { api } from '../api'
 import { ago, days } from '../lib/format'
+import { normalizePhone } from '../lib/phone'
 import { problems } from '../lib/problems'
 import { errorKind, useShop } from '../lib/shop'
+import { already } from '../lib/sentences'
 import type { LedgerCustomer } from '../lib/types'
 import { Avatar, Money, Problem, RowBones } from '../ui/parts'
+import { PhoneField } from '../ui/PhoneField'
 import { Sheet } from '../ui/Sheet'
+import { useShell } from './ShellContext'
 
 function Row({ c }: { c: LedgerCustomer }) {
   return (
@@ -41,8 +45,10 @@ function Row({ c }: { c: LedgerCustomer }) {
 
 function AddCustomer({ onClose }: { onClose: () => void }) {
   const { ledger } = useShop()
+  const { toast } = useShell()
   const go = useNavigate()
-  const [state, setState] = useState<{ busy: boolean; wrong?: string }>({ busy: false })
+  const [state, setState] = useState<{ busy: boolean; wrong?: string; badPhone?: boolean }>({ busy: false })
+  const [tel, setTel] = useState('')
   const name = useRef<HTMLInputElement>(null)
 
   const add = async (e: FormEvent<HTMLFormElement>) => {
@@ -54,11 +60,17 @@ function AddCustomer({ onClose }: { onClose: () => void }) {
       name.current?.focus()
       return
     }
+    const phone = normalizePhone(tel)
+    if (tel.trim() && !phone) {
+      setState({ busy: false, badPhone: true })
+      return
+    }
     setState({ busy: true })
     try {
-      const made = await api.createCustomer({ name: who, name_hi: who, description: String(data.get('about') ?? '').trim() })
+      const made = await api.createCustomer({ name: who, name_hi: who, description: String(data.get('about') ?? '').trim(), ...(phone ? { phone } : {}) })
       await ledger.reload()
       onClose()
+      if (made.existing) toast({ text: already(made.name), detail: 'This number was saved for them before.' })
       void go(`/app/ledger/${made.customer_id}`)
     } catch (cause) {
       setState({ busy: false, wrong: problems[errorKind(cause)] })
@@ -77,6 +89,16 @@ function AddCustomer({ onClose }: { onClose: () => void }) {
           {state.wrong}
         </p>
       </div>
+      <PhoneField
+        id="c-phone" optional value={tel} wrong={state.badPhone ? 'Enter a 10-digit mobile number.' : undefined}
+        onChange={(value) => {
+          setTel(value)
+          setState({ busy: false })
+        }}
+        onName={(picked) => {
+          if (name.current && !name.current.value.trim()) name.current.value = picked
+        }}
+      />
       <button type="submit" className="btn btn-main wide" disabled={state.busy}>
         {state.busy ? 'Adding…' : 'Add customer'}
       </button>

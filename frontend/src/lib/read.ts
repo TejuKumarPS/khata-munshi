@@ -4,6 +4,7 @@
  * and it is also what sample mode uses. When a sentence can be read two ways it says "unclear":
  * asking again is better than writing the wrong amount.
  */
+import { takePhone } from './phone'
 import { newCustomer, owes, readback, unclear as sorry, whichOne } from './sentences'
 import type {
   Action, Candidate, ChooseResponse, CustomerRef, Entry, InterpretResponse, LedgerCustomer,
@@ -231,9 +232,12 @@ function actionIn(w: string[], people: LedgerCustomer[]): Action | 'query_balanc
 const SKIP = list('aaj kal today yesterday please ok okay add write naya naye nayi new customer grahak आज कल नया नई ग्राहक कस्टमर')
 const NOBODY = list(`he she they i we you it my me us his her their someone usne unhone maine mujhe usko unko uska unka
   humne isne inhone us is main hum उसने उन्होंने मैंने उसको उनको हमने इसने`)
+/** Words that say where someone lives or what they do, so "Karan Sai building" is Karan, of Sai building. */
+const PLACE = list(`building bldg block flat floor gali galli road street colony nagar society tower apartment hostel house
+  ghar shop dukaan dukan wala wali wale waala waali बिल्डिंग ब्लॉक फ्लैट गली रोड कॉलोनी नगर सोसाइटी हॉस्टल घर दुकान वाला वाली वाले`)
 const ENDS = list('ne ko ka ke ki se par has ने को का के की से पर')
 
-function newName(w: string[]): string | null {
+function newPerson(w: string[]): { name: string; about: string | null } | null {
   const stops = (x: string) =>
     ENDS.has(x) || UNITS.has(x) || SCALES.has(x) || PARTS.has(x) || RUPEES.has(x) || /^\d/.test(x) ||
     [PAID, TOOK, LENT, WRITE, GAVE, LEFT, SKIP].some((s) => s.has(x))
@@ -241,14 +245,16 @@ function newName(w: string[]): string | null {
     let at = from
     while (SKIP.has(w[at] ?? '')) at++
     const name: string[] = []
-    for (; at < w.length && name.length < 3 && !stops(w[at] ?? ''); at++) name.push(w[at] ?? '')
+    for (; at < w.length && name.length < 4 && !stops(w[at] ?? ''); at++) name.push(w[at] ?? '')
     return name
   }
   const giver = w.findIndex((x) => x === 'to' || x === 'gave')
   let name = nameAt(0)
   if (!name.length && giver >= 0) name = nameAt(w.lastIndexOf('to') >= 0 ? w.lastIndexOf('to') + 1 : giver + 1)
   if (!name.length || name.some((x) => NOBODY.has(x) || x.length < 2)) return null
-  return name.map((x) => x.charAt(0).toUpperCase() + x.slice(1)).join(' ')
+  const neat = (some: string[]) => some.map((x) => x.charAt(0).toUpperCase() + x.slice(1)).join(' ')
+  if (name.slice(1).some((x) => PLACE.has(x))) return { name: neat(name.slice(0, 1)), about: name.slice(1).join(' ') }
+  return { name: neat(name.slice(0, 3)), about: null }
 }
 
 // ---------------------------------------------------------------- the answer
@@ -272,7 +278,8 @@ export async function readSentence(
   entriesOf: (customerId: string) => Promise<Entry[]>,
 ): Promise<InterpretResponse> {
   const unclear: InterpretResponse = { status: 'unclear', readback_text: sorry, transcript }
-  const w = words(transcript)
+  const { phone, rest } = takePhone(transcript)
+  const w = words(rest)
   let people = findPeople(customers, w)
   // "Tailor chacha took 200": called by what they do, not by name.
   if (!people.length && w[0]) people = narrow(customers, w).filter((c) => about(c).includes(w[0] ?? ''))
@@ -284,14 +291,15 @@ export async function readSentence(
   const needsAmount = action === 'credit' || action === 'payment' || action === 'change_amount'
   if (needsAmount ? spoken === null : spoken === null && figures(w).length > 0) return unclear
   const amount = needsAmount ? spoken : null
-  const note = action === 'credit' || action === 'payment' ? noteIn(transcript) : ''
+  const note = action === 'credit' || action === 'payment' ? noteIn(rest) : ''
 
   if (!people.length) {
-    const name = action === 'credit' ? newName(w) : null
-    if (!name || action !== 'credit' || amount === null) return unclear
+    const person = action === 'credit' ? newPerson(w) : null
+    if (!person || action !== 'credit' || amount === null) return unclear
     return {
-      status: 'needs_new_customer', action, new_customer_name: name, amount, note, transcript,
-      readback_text: newCustomer(name, action, amount),
+      status: 'needs_new_customer', action, new_customer_name: person.name, amount, note, transcript,
+      new_customer_description: person.about, new_customer_phone: phone,
+      readback_text: newCustomer(person.name, action, amount),
     }
   }
 

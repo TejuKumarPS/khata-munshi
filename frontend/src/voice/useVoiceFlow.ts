@@ -2,9 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, type ApiErrorKind } from '../api'
 import { MicError, startRecording, stopPlayback, unlockAudio, type Clip, type MicErrorKind, type Recording } from '../audio'
 import { say } from '../lib/say'
+import { normalizePhone, showPhone } from '../lib/phone'
+import { problems } from '../lib/problems'
 import { errorKind, type SavedMark } from '../lib/shop'
-import { newCustomer, owes, readback, unclear, whichOne } from '../lib/sentences'
-import type { Action, Candidate, ChoiceResponse, CustomerRef, EntryType, TargetEntry } from '../lib/types'
+import { already, askPhone, newCustomer, owes, readback, savedNow, unclear, whichOne } from '../lib/sentences'
+import type { Action, Candidate, ChoiceResponse, CustomerRef, EntryType, LedgerCustomer, TargetEntry } from '../lib/types'
 import { streamClient } from './stream-client'
 
 export const MAX_RECORD_MS = 15_000
@@ -27,11 +29,20 @@ export interface Draft {
   target: TargetEntry | null
   balanceAfter: number | null
   text: string
+  /** Something the shopkeeper should know before saying yes. */
+  notice?: string
 }
 
 export interface NewDraft {
   action: EntryType
   name: string
+  description: string
+  /** As typed. It is checked before saving. */
+  phone: string
+  /** The card asks for a number, because none was spoken. */
+  asking: boolean
+  /** Why the number was refused. */
+  wrong?: string
   amount: number
   note: string
   transcript: string
@@ -63,6 +74,10 @@ export type Phase =
 
 type CardPhase = Extract<Phase, { listen: Listen }>
 
+const worded = (d: NewDraft): NewDraft => ({
+  ...d, text: d.asking ? askPhone(d.name) : newCustomer(d.name, d.action, d.amount),
+})
+
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
 const flowError = (cause: unknown): FlowError =>
@@ -82,7 +97,7 @@ async function transcribe(clip: Clip): Promise<string> {
  */
 export function useVoiceFlow(
   onSaved: (mark: SavedMark) => void,
-  balanceOf: (customerId: string) => number | undefined,
+  findCustomer: (customerId: string) => LedgerCustomer | undefined,
 ) {
   const [phase, setPhaseState] = useState<Phase>({ name: 'idle' })
   const phaseRef = useRef<Phase>(phase)
@@ -90,10 +105,10 @@ export function useVoiceFlow(
   const recording = useRef<Recording | undefined>(undefined)
   const streaming = useRef(false)
   const endStream = useRef(() => {})
-  const lookUp = useRef(balanceOf)
+  const lookUp = useRef(findCustomer)
   useEffect(() => {
-    lookUp.current = balanceOf
-  }, [balanceOf])
+    lookUp.current = findCustomer
+  }, [findCustomer])
 
   const actions = useMemo(() => {
     const setPhase = (next: Phase) => {
@@ -183,7 +198,8 @@ export function useVoiceFlow(
       setPhase(card)
       await say(card.name === 'choosing' ? whichOne(card.choice.candidates[0]?.name ?? '', card.choice.candidates.map((c) => c.description)) : card.draft.text, () => alive(id))
       if (!alive(id)) return
-      if (byVoice) await answerByVoice(id, card)
+      // A phone number is typed, so there is no yes or no to listen for.
+      if (byVoice && !(card.name === 'confirming_new' && card.draft.asking)) await answerByVoice(id, card)
       else setListen(id, 'off')
     }
 
@@ -215,10 +231,12 @@ export function useVoiceFlow(
         case 'needs_choice':
           return present(id, { name: 'choosing', choice: r, listen: 'speaking' }, byVoice)
         case 'needs_new_customer': {
-          const draft: NewDraft = {
-            action: r.action, name: r.new_customer_name, amount: r.amount, note: r.note,
-            transcript: r.transcript, text: newCustomer(r.new_customer_name, r.action, r.amount),
-          }
+          const spoken = normalizePhone(r.new_customer_phone ?? '')
+          const draft = worded({
+            action: r.action, name: r.new_customer_name, description: r.new_customer_description ?? '',
+            phone: spoken ? showPhone(spoken) : '', asking: !spoken,
+            amount: r.amount, note: r.note, transcript: r.transcript, text: '',
+          })
           return present(id, { name: 'confirming_new', draft, listen: 'speaking' }, byVoice)
         }
         case 'answer':
@@ -330,7 +348,7 @@ export function useVoiceFlow(
       const { action, amount, note, transcript } = p.choice
       const customer = { id: c.id, name: c.name, description: c.description }
       if (action === 'query_balance') {
-        const balance = lookUp.current(c.id) ?? null
+        const balance = lookUp.current(c.id)?.balance ?? null
         void showAnswer(id, {
           customer, balance, transcript, text: balance === null ? c.confirm_text : owes(customer, balance),
         })
@@ -344,7 +362,7 @@ export function useVoiceFlow(
       void present(id, { name: 'confirming', draft, listen: 'speaking' }, byVoice)
     }
 
-    const saveDraft = async (id: number, draft: Draft) => {
+    const saveDraft = async (id: number, draft: Draft, aloud?: (balance: number) => string) => {
       const { entry_id, balance } = await api.saveEntry({
         action: draft.action,
         customer_id: draft.customer.id,
@@ -357,20 +375,55 @@ export function useVoiceFlow(
       onSaved({ customerId: draft.customer.id, entryId: entry_id })
       if (!alive(id)) return
       setPhase({ name: 'saved', customer: draft.customer, balance })
+      if (aloud) void say(aloud(balance), () => alive(id))
       await pause(SAVED_MS)
       if (alive(id)) setPhase({ name: 'idle' })
     }
 
     const saveNew = async (id: number, draft: NewDraft) => {
+      let customer: CustomerRef = { id: draft.createdId ?? '', name: draft.name.trim(), description: draft.description.trim() }
+      const entry = {
+        action: draft.action, amount: draft.amount, note: draft.note, transcript: draft.transcript, target: null,
+      }
+      let known = false
       if (!draft.createdId) {
-        const made = await api.createCustomer({ name: draft.name, name_hi: draft.name, description: '' })
+        const phone = normalizePhone(draft.phone)
+        const made = await api.createCustomer({
+          name: customer.name, name_hi: customer.name, description: customer.description, ...(phone ? { phone } : {}),
+        }).catch((cause: unknown) => {
+          if (errorKind(cause) !== 'phone') throw cause
+          // Back to the card, so the number can be corrected.
+          if (alive(id)) setPhase({ name: 'confirming_new', listen: 'off', draft: { ...draft, wrong: problems.phone } })
+          return null
+        })
+        if (!made) return
+        customer.id = made.customer_id
+        if (made.existing) {
+          known = true
+          const theirs = lookUp.current(made.customer_id)
+          const asked = customer.name
+          customer = { id: made.customer_id, name: made.name, description: theirs?.description ?? '' }
+          // The number belongs to someone with another name. Never write to their khata without asking.
+          const first = (name: string) => name.trim().toLowerCase().split(/\s+/)[0]
+          if (first(asked) !== first(made.name)) {
+            if (!alive(id)) return
+            const notice = `This number is already saved for ${made.name}.`
+            const sign = draft.action === 'payment' ? -1 : 1
+            return present(id, {
+              name: 'confirming', listen: 'speaking',
+              draft: {
+                ...entry, customer, notice, balanceAfter: theirs ? theirs.balance + sign * draft.amount : null,
+                text: `${notice} ${readback({ ...entry, customer })}`,
+              },
+            }, false)
+          }
+        }
         draft.createdId = made.customer_id
       }
-      await saveDraft(id, {
-        action: draft.action, customer: { id: draft.createdId, name: draft.name, description: '' },
-        amount: draft.amount, note: draft.note, transcript: draft.transcript,
-        target: null, balanceAfter: null, text: draft.text,
-      })
+      await saveDraft(
+        id, { ...entry, customer, balanceAfter: null, text: draft.text },
+        (balance) => `${known ? `${already(customer.name)} ` : ''}${savedNow(customer.name, balance)}`,
+      )
     }
 
     const write = (transcript: string, job: (id: number) => Promise<void>) => {
@@ -415,11 +468,12 @@ export function useVoiceFlow(
         },
       })
     }
-    const rename = (name: string) => {
-      const p = phaseRef.current
-      if (p.name !== 'confirming_new') return
+    /** Changes what is written on the new customer card. */
+    const fill = (changes: Partial<Pick<NewDraft, 'name' | 'description' | 'phone'>>) => {
+      if (phaseRef.current.name !== 'confirming_new') return
       hold()
-      setPhase({ ...p, listen: 'off', draft: { ...p.draft, name, text: newCustomer(name, p.draft.action, p.draft.amount) } })
+      const p = phaseRef.current
+      if (p.name === 'confirming_new') setPhase({ ...p, listen: 'off', draft: worded({ ...p.draft, ...changes, wrong: undefined }) })
     }
 
     const withCard = (next: (id: number, card: CardPhase) => Promise<void>) => {
@@ -432,7 +486,7 @@ export function useVoiceFlow(
     const replay = () => withCard((id, card) => present(id, { ...card, listen: 'speaking' }, false))
     const answer = () => withCard((id, card) => answerByVoice(id, card))
 
-    return { startMic, stopMic, submitText, pick, accept, cancel, replay, answer, hold, revise, rename }
+    return { startMic, stopMic, submitText, pick, accept, cancel, replay, answer, hold, revise, fill }
   }, [onSaved])
 
   useEffect(

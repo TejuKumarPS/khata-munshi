@@ -2,7 +2,9 @@ import { CheckIcon, CopyIcon, WhatsappLogoIcon } from '@phosphor-icons/react'
 import { useState } from 'react'
 import { useAccount } from '../account/session'
 import { markReminded } from '../lib/local'
+import { showPhone } from '../lib/phone'
 import { reminder, whatsapp } from '../lib/sentences'
+import { useShop } from '../lib/shop'
 import { Sheet } from '../ui/Sheet'
 import { useShell } from './ShellContext'
 
@@ -15,6 +17,7 @@ export interface Owing {
 function Message({ to, onClose }: { to: Owing; onClose: () => void }) {
   const { shopName } = useAccount()
   const { toast } = useShell()
+  const phone = useShop().findCustomer(to.customer_id)?.phone
   const [copied, setCopied] = useState(false)
   const text = reminder(to.name, to.balance, shopName)
 
@@ -31,13 +34,17 @@ function Message({ to, onClose }: { to: Owing; onClose: () => void }) {
       <div className="chat">
         <p>{text}</p>
       </div>
-      <p className="soft">WhatsApp opens with this message. You choose who gets it.</p>
+      <p className="soft">
+        {phone
+          ? `WhatsApp opens your chat with ${showPhone(phone)}. You press send.`
+          : 'WhatsApp opens with this message. You choose who gets it.'}
+      </p>
       <div className="pair">
         <button type="button" className="btn btn-plain" onClick={() => void copy()}>
           {copied ? <CheckIcon size={20} /> : <CopyIcon size={20} />} <span role="status">{copied ? 'Copied' : 'Copy'}</span>
         </button>
         <a
-          className="btn btn-got" href={whatsapp(text)} target="_blank" rel="noreferrer"
+          className="btn btn-got" href={whatsapp(text, phone)} target="_blank" rel="noreferrer"
           onClick={() => {
             markReminded(to.customer_id)
             onClose()

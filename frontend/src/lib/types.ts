@@ -48,6 +48,9 @@ export interface NewCustomerResponse {
   status: 'needs_new_customer'
   action: EntryType
   new_customer_name: string
+  new_customer_description?: string | null
+  /** +91XXXXXXXXXX, only if it was spoken. */
+  new_customer_phone?: string | null
   amount: number
   note: string
   readback_text: string
@@ -84,6 +87,8 @@ export interface LedgerCustomer {
   name_hi: string
   description: string
   description_hi: string
+  /** +91XXXXXXXXXX. Missing altogether while the backend does not send phone numbers back. */
+  phone?: string | null
   balance: number
   last_entry_ts: string | null
   days_since_last_entry: number
@@ -143,6 +148,14 @@ export interface CreateCustomerBody {
   name: string
   name_hi: string
   description: string
+  phone?: string
+}
+
+export interface CreateCustomerResponse {
+  customer_id: string
+  name: string
+  /** True when this phone number was already in the khata. The id is then that customer's. */
+  existing?: boolean
 }
 
 export interface SpeakResponse {
@@ -161,7 +174,8 @@ export interface Backend {
   interpretYesNo(transcript: string): Promise<YesNoResponse>
   speak(text: string): Promise<SpeakResponse>
   saveEntry(body: SaveEntryBody): Promise<SaveEntryResponse>
-  createCustomer(body: CreateCustomerBody): Promise<{ customer_id: string; name: string }>
+  createCustomer(body: CreateCustomerBody): Promise<CreateCustomerResponse>
+  setPhone(customerId: string, phone: string): Promise<{ customer_id: string; phone: string }>
   getLedger(): Promise<Ledger>
   getEntries(customerId: string): Promise<{ entries: Entry[] }>
   getReminders(): Promise<{ reminders: Reminder[] }>

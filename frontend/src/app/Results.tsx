@@ -1,13 +1,15 @@
 import { MicrophoneIcon, SpeakerHighIcon } from '@phosphor-icons/react'
 import { motion } from 'motion/react'
-import { useState } from 'react'
+import { useState, type FormEvent } from 'react'
 import { rupees } from '../lib/format'
 import { glide } from '../lib/motion'
+import { normalizePhone } from '../lib/phone'
 import { problems } from '../lib/problems'
 import { owes } from '../lib/sentences'
 import { useShop } from '../lib/shop'
 import type { Action, CustomerRef } from '../lib/types'
 import { AmountPad, Avatar, Check, Money } from '../ui/parts'
+import { PhoneField } from '../ui/PhoneField'
 import { Wave } from '../ui/Wave'
 import { CHOOSE_MS, YESNO_MS, type Listen, type Phase, type VoiceFlow } from '../voice/useVoiceFlow'
 
@@ -28,16 +30,25 @@ function Who({ customer }: { customer: CustomerRef }) {
 }
 
 /** What the spoken-answer step is doing, with a bar that runs down while the mic is open. */
-function ListenLine({ listen, ms, flow, ask }: { listen: Listen; ms: number; flow: VoiceFlow; ask: string }) {
+function ListenLine({ listen, ms, flow, ask, typed }: {
+  listen: Listen
+  ms: number
+  flow: VoiceFlow
+  ask: string
+  /** The answer has to be typed, so the mic is not offered. */
+  typed?: boolean
+}) {
   if (listen === 'off') {
     return (
       <div className="listen">
         <button type="button" onClick={flow.replay}>
           <SpeakerHighIcon size={18} /> Hear it
         </button>
-        <button type="button" onClick={flow.answer}>
-          <MicrophoneIcon size={18} /> Answer by voice
-        </button>
+        {!typed && (
+          <button type="button" onClick={flow.answer}>
+            <MicrophoneIcon size={18} /> Answer by voice
+          </button>
+        )}
       </div>
     )
   }
@@ -107,6 +118,7 @@ function Ready({ phase, flow }: { phase: Extract<Phase, { name: 'confirming' }>;
   return (
     <>
       <Heard text={draft.transcript} />
+      {draft.notice && <p className="notice">{draft.notice}</p>}
       <Who customer={customer} />
       <p className={`big ${isGot ? 'got' : 'due'}`}>
         <span>{verb[action]}</span> <Money value={amount} />
@@ -154,30 +166,67 @@ function Ready({ phase, flow }: { phase: Extract<Phase, { name: 'confirming' }>;
 
 function NewPerson({ phase, flow }: { phase: Extract<Phase, { name: 'confirming_new' }>; flow: VoiceFlow }) {
   const { draft, listen } = phase
+  const [wrong, setWrong] = useState('')
+  const made = draft.createdId !== undefined
+
+  const save = (e: FormEvent) => {
+    e.preventDefault()
+    if (!made && !normalizePhone(draft.phone) && (draft.asking || draft.phone.trim())) {
+      setWrong(draft.asking ? 'Enter a 10-digit mobile number, or skip it.' : 'Enter a 10-digit mobile number.')
+      return
+    }
+    flow.accept()
+  }
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault()
-        flow.accept()
-      }}
-    >
+    <form onSubmit={save} noValidate>
       <Heard text={draft.transcript} />
       <p className="sheet-title">Add {draft.name || 'them'} as a new customer?</p>
-      <div className="field">
-        <label htmlFor="new-name">Name</label>
-        <input
-          id="new-name" name="customer" autoComplete="off" spellCheck={false} maxLength={40}
-          value={draft.name} disabled={draft.createdId !== undefined} onChange={(e) => flow.rename(e.target.value)}
+      <div className="stack">
+        <div className="field">
+          <label htmlFor="new-name">Name</label>
+          <input
+            id="new-name" name="customer" autoComplete="off" spellCheck={false} maxLength={40}
+            value={draft.name} disabled={made} onChange={(e) => flow.fill({ name: e.target.value })}
+          />
+        </div>
+        <div className="field">
+          <label htmlFor="new-about">How you know them (optional)</label>
+          <input
+            id="new-about" name="about" autoComplete="off" maxLength={60} placeholder="Tailor, 2nd floor…"
+            value={draft.description} disabled={made} onChange={(e) => flow.fill({ description: e.target.value })}
+          />
+        </div>
+        <PhoneField
+          id="new-phone" value={draft.phone} wrong={wrong || draft.wrong} disabled={made}
+          onChange={(phone) => {
+            setWrong('')
+            flow.fill({ phone })
+          }}
+          onName={(name) => {
+            if (!draft.name.trim()) flow.fill({ name })
+          }}
         />
       </div>
       <p className={`big ${draft.action === 'payment' ? 'got' : 'due'}`}>
         <span>{verb[draft.action]}</span> <Money value={draft.amount} />
       </p>
-      <ListenLine listen={listen} ms={YESNO_MS} flow={flow} ask="Say yes or no" />
+      <ListenLine listen={listen} ms={YESNO_MS} flow={flow} ask="Say yes or no" typed={draft.asking} />
       <div className="pair">
-        <button type="button" className="btn btn-plain" onClick={flow.cancel}>
-          Cancel
-        </button>
+        {draft.asking ? (
+          <button
+            type="button" className="btn btn-plain" disabled={!draft.name.trim()}
+            onClick={() => {
+              flow.fill({ phone: '' })
+              flow.accept()
+            }}
+          >
+            Skip number
+          </button>
+        ) : (
+          <button type="button" className="btn btn-plain" onClick={flow.cancel}>
+            Cancel
+          </button>
+        )}
         <button type="submit" className="btn btn-main" disabled={!draft.name.trim()}>
           Add and save
         </button>

@@ -1,4 +1,4 @@
-import { ArrowLeftIcon, ChartBarIcon, CheckIcon, CopyIcon, PaperPlaneTiltIcon } from '@phosphor-icons/react'
+import { ArrowLeftIcon, ChartBarIcon, CheckIcon, CopyIcon, PaperPlaneTiltIcon, PhoneIcon } from '@phosphor-icons/react'
 import { motion } from 'motion/react'
 import { useCallback, useMemo, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router'
@@ -6,10 +6,12 @@ import { useAccount } from '../account/session'
 import { api } from '../api'
 import { dayLabel, dayOf, days, possessive, rupees, timeOf } from '../lib/format'
 import { ease } from '../lib/motion'
+import { normalizePhone, showPhone } from '../lib/phone'
 import { problems } from '../lib/problems'
 import { errorKind, useResource, useShop } from '../lib/shop'
 import type { Entry, EntryType, LedgerCustomer } from '../lib/types'
 import { AmountPad, Avatar, Money, Problem, RowBones } from '../ui/parts'
+import { PhoneField } from '../ui/PhoneField'
 import { Sheet } from '../ui/Sheet'
 import { ReminderSheet } from './ReminderSheet'
 import { useShell } from './ShellContext'
@@ -106,6 +108,45 @@ function NewEntry({ customer, type, onClose }: { customer: LedgerCustomer; type:
   )
 }
 
+function EditPhone({ customer, onClose }: { customer: LedgerCustomer; onClose: () => void }) {
+  const { ledger } = useShop()
+  const { toast } = useShell()
+  const [tel, setTel] = useState(customer.phone ? showPhone(customer.phone) : '')
+  const [state, setState] = useState<{ busy: boolean; wrong?: string }>({ busy: false })
+
+  const save = async (e: FormEvent) => {
+    e.preventDefault()
+    const phone = normalizePhone(tel)
+    const other = ledger.data?.customers.find((c) => c.phone === phone && c.customer_id !== customer.customer_id)
+    if (!phone) return setState({ busy: false, wrong: 'Enter a 10-digit mobile number.' })
+    if (other) return setState({ busy: false, wrong: `This number is already saved for ${other.name}.` })
+    setState({ busy: true })
+    try {
+      await api.setPhone(customer.customer_id, phone)
+      await ledger.reload()
+      onClose()
+      toast({ text: `Phone number saved for ${customer.name}`, detail: showPhone(phone) })
+    } catch (cause) {
+      const kind = errorKind(cause)
+      setState({ busy: false, wrong: kind === 'input' ? 'This number could not be saved. Check it and try again.' : problems[kind] })
+    }
+  }
+  return (
+    <form className="stack" noValidate onSubmit={(e) => void save(e)}>
+      <PhoneField
+        id="phone" value={tel} wrong={state.wrong}
+        onChange={(value) => {
+          setTel(value)
+          setState({ busy: false })
+        }}
+      />
+      <button type="submit" className="btn btn-main wide" disabled={state.busy || !tel.trim()}>
+        {state.busy ? 'Saving…' : 'Save number'}
+      </button>
+    </form>
+  )
+}
+
 function Report({ customer, entries }: { customer: LedgerCustomer; entries: Entry[] }) {
   const { shopName } = useAccount()
   const [copied, setCopied] = useState(false)
@@ -144,7 +185,7 @@ function Report({ customer, entries }: { customer: LedgerCustomer; entries: Entr
 
 export function Customer() {
   const { id = '' } = useParams()
-  const { ledger, version, lastSaved, findCustomer, kept } = useShop()
+  const { ledger, version, lastSaved, findCustomer, kept, phones } = useShop()
   const customer = findCustomer(id)
   // `version` is a dependency on purpose: a save anywhere makes this list out of date.
   // oxlint-disable-next-line react-hooks/exhaustive-deps
@@ -153,6 +194,7 @@ export function Customer() {
   const [adding, setAdding] = useState<EntryType | null>(null)
   const [reminding, setReminding] = useState(false)
   const [report, setReport] = useState(false)
+  const [calling, setCalling] = useState(false)
 
   const groups = useMemo(() => {
     const byDay = new Map<string, Entry[]>()
@@ -177,6 +219,14 @@ export function Customer() {
             <h1>{customer?.name ?? (missing ? 'Not found' : 'Customer')}</h1>
             {customer?.description && <p>{customer.description}</p>}
           </div>
+          {customer && phones && (
+            <button
+              type="button" className="bar-phone num" onClick={() => setCalling(true)}
+              aria-label={customer.phone ? `Change phone number ${showPhone(customer.phone)}` : 'Add phone number'}
+            >
+              <PhoneIcon size={16} /> {customer.phone ? showPhone(customer.phone) : 'Add phone'}
+            </button>
+          )}
         </div>
         {customer && (
           <div className="balance">
@@ -266,6 +316,9 @@ export function Customer() {
           </Sheet>
           <Sheet open={report} title={`${possessive(customer.name)} report`} onClose={() => setReport(false)}>
             <Report customer={customer} entries={data?.entries ?? []} />
+          </Sheet>
+          <Sheet open={calling} title={customer.phone ? 'Change phone number' : 'Add phone number'} onClose={() => setCalling(false)}>
+            <EditPhone customer={customer} onClose={() => setCalling(false)} />
           </Sheet>
           <ReminderSheet to={reminding ? customer : null} onClose={() => setReminding(false)} />
         </>

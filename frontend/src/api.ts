@@ -11,7 +11,7 @@ const TIMEOUT_MS = 20_000
 const POLL_EVERY_MS = 1_500
 const POLL_GIVE_UP_MS = 60_000
 
-export type ApiErrorKind = 'offline' | 'timeout' | 'key' | 'input' | 'server' | 'transcribe'
+export type ApiErrorKind = 'offline' | 'timeout' | 'key' | 'input' | 'server' | 'transcribe' | 'phone'
 
 export class ApiError extends Error {
   readonly kind: ApiErrorKind
@@ -109,7 +109,21 @@ const http: Backend = {
   interpretYesNo: (transcript) => call('POST', '/voice/interpret', { transcript, mode: 'yesno' }),
   speak: (text) => call('POST', '/speak', { text, lang: 'hi-IN' }),
   saveEntry: (body) => call('POST', '/entries', body),
-  createCustomer: (body) => call('POST', '/customers', body),
+  async createCustomer(body) {
+    try {
+      return await call('POST', '/customers', body)
+    } catch (cause) {
+      const owner = cause instanceof ApiError && cause.kind === 'input' && /already belongs to (.+)$/.exec(cause.message)?.[1]
+      if (!owner) throw cause
+      // The API says whose number it is, but not their id. Only use it when there is no doubt.
+      const { customers } = await http.getLedger()
+      const byPhone = customers.filter((c) => c.phone && c.phone === body.phone)
+      const [only, ...more] = byPhone.length ? byPhone : customers.filter((c) => c.name === owner)
+      if (!only || more.length) throw new ApiError('phone', cause.message)
+      return { customer_id: only.customer_id, name: only.name, existing: true }
+    }
+  },
+  setPhone: (customer_id, phone) => call('POST', '/customers/phone', { customer_id, phone }),
   getLedger: () => call('GET', '/ledger'),
   getEntries: (id) => call('GET', `/entries?customer_id=${encodeURIComponent(id)}`),
   getReminders: () => call('GET', '/reminders'),

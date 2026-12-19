@@ -26,6 +26,8 @@ html.sheet-open { overflow: hidden; }
 .bar-name { flex: 1; min-width: 0; }
 .bar .bar-name h1 { font-size: 17px; }
 .bar-name p { font-size: 13px; color: var(--on-red-2); }
+.bar-phone { display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 44px; padding: 0 14px; border-radius: var(--r-pill); background: rgba(255, 255, 255, 0.16); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.bar-phone:focus-visible { border-radius: var(--r-pill); }
 .bar-note { padding: 0 0 20px; font-size: 14px; color: var(--on-red-2); }
 .spin svg { animation: turn 0.9s linear infinite; }
 @keyframes turn { to { transform: rotate(1turn); } }
@@ -178,6 +180,8 @@ small { font-size: 12px; color: var(--ink-3); display: block; line-height: 1.4; 
 .sheet-head.quiet { position: absolute; right: 20px; top: 14px; margin: 0; z-index: 1; }
 .sheet-title { padding: 8px 44px 12px 0; }
 .heard { font-size: 13px; color: var(--ink-2); padding: 6px 44px 12px 0; overflow-wrap: anywhere; }
+.notice { margin-bottom: 12px; padding: 10px 14px; border-radius: var(--r-card); background: rgba(163, 22, 31, 0.07); font-size: 14px; font-weight: 600; }
+.numbers { display: flex; flex-wrap: wrap; gap: 8px; }
 .soft { font-size: 14px; color: var(--ink-2); }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
 .pair > :only-child { grid-column: 1 / -1; }
