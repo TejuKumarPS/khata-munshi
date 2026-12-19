@@ -62,6 +62,9 @@ def lambda_handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
     if isinstance(event, dict) and event.get("task") in ("reminders", "summary"):
         return _run_scheduled_task(event["task"])
 
+    if http.is_options(event):
+        return http.resp({}, 200)
+
     if not http.authorized(event):
         return http.err("unauthorized", 401)
 
