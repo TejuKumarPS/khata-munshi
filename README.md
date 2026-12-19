@@ -98,6 +98,10 @@ Edit `frontend/.env` and restart `npm run dev`:
 
 Add `http://localhost:5173` to the CORS origins of API Gateway and of the S3 audio bucket. Every `VITE_` value ends up in public JavaScript, so never put a real secret in one.
 
+### How a sentence is read
+
+`POST /voice/interpret` asks an AI model on Amazon Bedrock. When it answers `unclear`, the app tries fixed rules of its own, in `src/lib/read.ts`. They cover simple sentences in English, Hinglish and Hindi, and ask again when a sentence could mean two things. Nothing is saved before the shopkeeper confirms. Accuracy numbers from `eval/` measure the API only, not these rules.
+
 ### Login and register
 
 With `VITE_USER_POOL_ID` and `VITE_USER_POOL_CLIENT_ID` set and sample mode off, people can register, confirm their email with a code, log in, and reset a forgotten password. Amazon Cognito does all of it. The app never stores a password.
@@ -166,9 +170,10 @@ Still placeholders: the team names and the contact address on the About page.
 
 ## Deploy the frontend (Amplify Hosting)
 
-1. Set the variables above and run `npm run build`.
-2. Zip the contents of `dist/`, not the folder itself.
-3. In Amplify Hosting choose "Deploy without Git" and upload the zip.
-4. Add the Amplify address to the CORS origins of API Gateway and of the S3 audio bucket.
+Live app: https://khata-munshi.amplify.app
+
+Amplify is connected to this repo, so every push to `main` builds and publishes the app. No zip upload. The `VITE_` settings live in Amplify under Environment variables. Changing one needs a new build.
+
+If the address changes, add the new one to the CORS origins of API Gateway and of the S3 audio bucket.
 
 Addresses use a hash (`/#/app/speak`), so no rewrite rules are needed.
