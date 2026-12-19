@@ -1,6 +1,9 @@
 import json
 import os
 import re
+import time
+import urllib.error
+import urllib.request
 
 import boto3
 from botocore.config import Config
@@ -10,7 +13,7 @@ BEDROCK_REGION = os.environ.get("BEDROCK_REGION", "ap-south-1")
 _client = boto3.client(
     "bedrock-runtime",
     region_name=BEDROCK_REGION,
-    config=Config(retries={"max_attempts": 5, "mode": "adaptive"}, read_timeout=30),
+    config=Config(retries={"max_attempts": 2, "mode": "adaptive"}, read_timeout=20),
 )
 
 INTERPRET_SYSTEM = """You turn one spoken sentence from an Indian kirana shopkeeper into a ledger action.
@@ -48,15 +51,123 @@ Two short sentences. Polite and respectful. Start with the customer's name. Ment
 If days is 14 or more, be slightly firmer but still respectful. Reply with the message only."""
 
 
-def _converse(system, user, max_tokens=300):
-    model_id = MODEL_ID or os.environ.get("MODEL_ID") or os.environ["BEDROCK_MODEL_ID"]
-    r = _client.converse(
-        modelId=model_id,
-        system=[{"text": system}],
-        messages=[{"role": "user", "content": [{"text": user}]}],
-        inferenceConfig={"maxTokens": max_tokens, "temperature": 0},
+def _post_json(url, payload, headers):
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"content-type": "application/json", "user-agent": "khata-munshi/1.0", **headers},
+        method="POST",
     )
-    return r["output"]["message"]["content"][0]["text"]
+    try:
+        with urllib.request.urlopen(req, timeout=12) as res:
+            return json.loads(res.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        body = e.read().decode("utf-8", errors="replace")[:300]
+        raise RuntimeError(f"HTTP {e.code}: {body}") from e
+
+
+def _call_gemini(model, key, url, system, user, max_tokens):
+    endpoint = (
+        url
+        if ":generateContent" in url
+        else f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    )
+    sep = "&" if "?" in endpoint else "?"
+    full_url = f"{endpoint}{sep}key={key}"
+    data = _post_json(
+        full_url,
+        {
+            "systemInstruction": {"parts": [{"text": system}]},
+            "contents": [{"role": "user", "parts": [{"text": user}]}],
+            "generationConfig": {"temperature": 0, "maxOutputTokens": max_tokens},
+        },
+        {},
+    )
+    parts = data["candidates"][0]["content"]["parts"]
+    return "".join(p.get("text", "") for p in parts)
+
+
+def _call_openai_compat(model, key, url, system, user, max_tokens):
+    data = _post_json(
+        url,
+        {
+            "model": model,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+            "temperature": 0,
+            "max_tokens": max(max_tokens, 1000),
+        },
+        {"authorization": f"Bearer {key}"},
+    )
+    msg = data["choices"][0]["message"]
+    content = msg.get("content")
+    if not content:
+        raise RuntimeError(f"Empty content from {model} (likely reasoning tokens exhausted max_tokens)")
+    return content
+
+
+def _infer_provider(key, model, url):
+    if url:
+        if "generativelanguage.googleapis.com" in url:
+            return "gemini", model or "gemini-3.8-flash", url
+        return "openai", model, url
+    if key.startswith("AIza") or model.startswith("gemini"):
+        return "gemini", model or "gemini-3.8-flash", ""
+    if key.startswith("gsk_") or "gpt-oss" in model or "groq" in model:
+        return "openai", model or "openai/gpt-oss-120b", "https://api.groq.com/openai/v1/chat/completions"
+    if key.startswith("sk-or-") or model.startswith("openrouter/") or model.endswith(":free"):
+        return "openai", model or "openrouter/free", "https://openrouter.ai/api/v1/chat/completions"
+    return None, model, ""
+
+
+def _call_fallback(slot, system, user, max_tokens):
+    key = os.environ.get(f"FALLBACK{slot}_KEY", "").strip()
+    model = os.environ.get(f"FALLBACK{slot}_MODEL", "").strip()
+    url = os.environ.get(f"FALLBACK{slot}_URL", "").strip()
+    if not key:
+        return None
+    kind, model, resolved_url = _infer_provider(key, model, url)
+    if kind == "gemini":
+        return _call_gemini(model, key, resolved_url, system, user, max_tokens)
+    if kind == "openai" and resolved_url:
+        return _call_openai_compat(model, key, resolved_url, system, user, max_tokens)
+    raise ValueError(f"Set FALLBACK{slot}_URL for custom model {model or 'unknown'}")
+
+
+_bedrock_retry_at = 0.0
+
+
+def _converse(system, user, max_tokens=300):
+    global _bedrock_retry_at
+    model_id = MODEL_ID or os.environ.get("MODEL_ID") or os.environ.get("BEDROCK_MODEL_ID", "")
+    last_err = None
+    if model_id and time.time() >= _bedrock_retry_at:
+        try:
+            r = _client.converse(
+                modelId=model_id,
+                system=[{"text": system}],
+                messages=[{"role": "user", "content": [{"text": user}]}],
+                inferenceConfig={"maxTokens": max_tokens, "temperature": 0},
+            )
+            return r["output"]["message"]["content"][0]["text"]
+        except Exception as e:
+            last_err = e
+            if "Operation not allowed" in str(e):
+                _bedrock_retry_at = time.time() + 60.0
+            print("bedrock primary error, trying fallbacks:", repr(e))
+
+    for slot in (1, 2, 3):
+        try:
+            out = _call_fallback(slot, system, user, max_tokens)
+            if out is not None:
+                return out
+        except Exception as e:
+            last_err = e
+            print(f"fallback {slot} error:", repr(e))
+
+    raise last_err or RuntimeError("No Bedrock model or fallback key configured")
 
 
 def _json(text):

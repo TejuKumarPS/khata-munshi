@@ -2,6 +2,7 @@ import collections
 import json
 import os
 import sys
+import time
 
 try:
     from dotenv import load_dotenv
@@ -52,9 +53,12 @@ def passed(exp, r):
 
 
 def main(path):
+    delay = float(os.environ.get("EVAL_DELAY", "0"))
     rows = [json.loads(l) for l in open(path, encoding="utf-8") if l.strip()]
     stats, fails = collections.defaultdict(lambda: [0, 0]), []
-    for row in rows:
+    for idx, row in enumerate(rows):
+        if idx > 0 and delay > 0:
+            time.sleep(delay)
         exp, r = row["expect"], run(row["utterance"])
         cat = exp["status"] + ("/" + exp["action"] if exp.get("action") else "")
         stats[cat][1] += 1
