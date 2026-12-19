@@ -155,3 +155,9 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# Khata Munshi
+*.zip
+build/
+__pycache__/
+.DS_Store
