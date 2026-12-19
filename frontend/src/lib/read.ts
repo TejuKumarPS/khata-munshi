@@ -479,7 +479,7 @@ export function readChoice(
   return picked ? { status: 'chosen', customer_id: picked.id } : { status: 'unclear' }
 }
 
-const YES = list(`haan han ha haa ji haanji theek thik sahi yes ok okay bilkul correct right sure yeah yep yup confirm confirmed done
+const YES = list(`haan hahn yess han ha haa ji haanji theek thik sahi yes ok okay bilkul correct right sure yeah yep yup confirm confirmed done
   हां हा जी ठीक सही बिल्कुल यस ओके`)
 const NO = list('nahi nahin nahii na mat galat ruko ruk cancel no wrong stop nope incorrect नहीं ना मत गलत रुको नो कैंसल कैंसिल')
 const DO_IT = /\b(save|(kar|likh|save|add) (do|dijiye|lo|it)|kardo|likhdo|kar dena)\b|(कर|लिख) (दो|लो|दीजिए)|सेव/
@@ -498,8 +498,8 @@ export function readYesNo(text: string, action: Action): YesNoResponse {
 
 /** One-word amounts as speech recognition tends to write them. Only for the answer to "How much?". */
 const SOUNDS_LIKE: Record<string, string> = {
-  end: '10', tan: '10', den: '10', then: '10', dus: '10', does: '10', this: '10', dust: '10', bees: '20', tease: '30', tees: '30',
-  pachas: '50', pachaas: '50', pachhas: '50', so: 'sau', saw: 'sau', sow: 'sau', sho: 'sau',
+  end: '10', tan: '10', thus: '10', thust: '10', vast: '10', duss: '10', dass: '10', den: '10', then: '10', dus: '10', does: '10', this: '10', dust: '10', bees: '20', tease: '30', tees: '30',
+  pachas: '50', pachaas: '50', pachhas: '50', puchas: '50', puchaas: '50', poochaas: '50', pochas: '50', so: 'sau', saw: 'sau', sow: 'sau', sho: 'sau',
 }
 const ALL_OF_IT = list('poora poore puri poori pura sab sara saara saare all everything full पूरा पूरे पूरी सब सारा सारे')
 

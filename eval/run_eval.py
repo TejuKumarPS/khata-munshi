@@ -77,7 +77,7 @@ def ids_of(r):
 def passed(exp, r):
     # Asking a short question is what "unclear" meant in the older sets.
     if r["status"] != exp["status"] and (exp["status"], r["status"]) not in (
-            ("unclear", "say"), ("unclear", "needs_amount"):
+            ("unclear", "say"), ("unclear", "needs_amount")):
         return False
     if exp.get("note") and exp["note"] not in (r.get("note") or "").lower():
         return False

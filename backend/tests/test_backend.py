@@ -496,6 +496,7 @@ def test_whisper_is_told_what_to_expect(keys):
     sent = keys([{"text": "10", "language": "english"}, {"text": "haan", "language": "hindi"}])
     assert stt.transcribe(CLIP, "webm", CUSTOMERS, "", "amount")["transcript"] == "10"
     assert b"pachaas" in sent[0][0].data and b"Surf Excel" not in sent[0][0].data
+    assert b"whisper-large-v3-turbo" in sent[0][0].data and b'name="language"' in sent[0][0].data
     stt.transcribe(CLIP, "webm", CUSTOMERS, "Ramesh, dairy wala", "customer_choice")
     assert b"Ramesh, dairy wala" in sent[1][0].data
 
@@ -559,3 +560,14 @@ def test_the_generative_voice_comes_first(polly):
     ]
     with pytest.raises(ValueError):
         data.speak("Hello", "fr-FR")
+
+
+def test_a_noise_is_never_a_yes(keys):
+    def heard(text, logprob=-0.3):
+        keys([{"text": text, "segments": [{"text": text, "avg_logprob": logprob, "no_speech_prob": 0}]}])
+        return stt.transcribe(CLIP, "webm", CUSTOMERS, "", "yes_no")["transcript"]
+
+    assert heard(" Haan.") == "Haan."
+    assert heard(" Haan ji, save kar do.") == "Haan ji, save kar do."
+    assert heard(" Haan, nahi.") == ""
+    assert heard(" Haan.", -1.2) == ""

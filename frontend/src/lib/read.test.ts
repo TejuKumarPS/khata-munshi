@@ -185,7 +185,7 @@ describe('noticing the end of a sentence', () => {
 
 describe('the answer to "How much?"', () => {
   it.each([
-    ['ten', 10], ['Ten.', 10], ['end', 10], ['End.', 10], ['das', 10], ['दस', 10], ['10', 10], ['₹10', 10], ['10 rupees', 10],
+    ['ten', 10], ['Ten.', 10], ['Vast.', 10], ['Puchas.', 50], ['end', 10], ['End.', 10], ['das', 10], ['दस', 10], ['10', 10], ['₹10', 10], ['10 rupees', 10],
     ['pachas', 50], ['pachaas rupaye', 50], ['पचास', 50], ['dedh sau', 150], ['do sau', 200], ['do so', 200], ['1,200', 1200],
     ['1, 0', 10], ['10, 1, 0, 10', 10], ['1 5 0', 150], ['two hundred', 200], ['poora de diya', 'all'], ['everything', 'all'],
     ['', null], ['haan', null], ['ten or twenty', null], ['Ramesh', null], ['0', null],

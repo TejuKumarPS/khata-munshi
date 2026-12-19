@@ -13,14 +13,15 @@ from shared import llm
 
 URL = "https://api.groq.com/openai/v1/audio/transcriptions"
 MODEL = os.environ.get("WHISPER_MODEL", "whisper-large-v3")
-# For a one-word answer to a question. See eval/results.md for how the two compare.
-ANSWER_MODEL = os.environ.get("WHISPER_ANSWER_MODEL", MODEL)
-# The words to expect in an answer. Without them "ten" is heard as "end".
+# For a one-word answer to a question. Turbo hears single words better, see eval/results.md.
+ANSWER_MODEL = os.environ.get("WHISPER_ANSWER_MODEL", "whisper-large-v3-turbo")
+# The words to expect in an answer. Without them "ten" is heard as "end". A noise comes back as the last
+# words of these, so each ends with words that mean nothing together, and `clean` takes those out.
 ANSWERS = {
-    "yes_no": "Haan. Nahi. Yes. No. Okay. Haan ji, save kar do. Theek hai. Nahi, ruko. हाँ, नहीं।",
+    "yes_no": "Haan. Nahi. Yes. No. Okay. Haan ji, save kar do. Theek hai. Nahi, ruko. Haan, nahi.",
     "amount": "10, 20, 50, 100, 150, 200, 500, 1000 rupees. Ten, twenty, fifty, hundred. Das, bees, pachaas, sau, "
-              "dedh sau, do sau, dhai sau, paanch sau, hazaar rupaye.",
-    "overpay_choice": "Haan, wapas de diye. Gave it back. Yes. Nahi, agli baar ke liye rakh lo. Keep it for next time.",
+              "dedh sau, do sau, dhai sau, paanch sau, hazaar rupaye. 10, 20, 30.",
+    "overpay_choice": "Haan, wapas de diye. Gave it back. Yes. Nahi, agli baar ke liye rakh lo. Keep it for next time. Haan, nahi.",
 }
 GOODS = (
     "udhaar, baaki, wapas, jama, hisaab, dal, atta, chawal, cheeni, chai patti, doodh, biscuit, tel, sabun, "
@@ -76,9 +77,11 @@ def _plain(text):
     return re.sub(r"[\s.,;:!?'\"()\-।…]+", " ", text.lower()).strip()
 
 
-def clean(data, prompt):
+def clean(data, prompt, answer=False):
     """The words that were said, or "" for a silence that Whisper filled with words of its own."""
     segments = data.get("segments")
+    if answer and segments and max(s.get("avg_logprob", 0) for s in segments) < -0.95:
+        return ""
     if segments:
         said = [
             s["text"] for s in segments
@@ -90,7 +93,9 @@ def clean(data, prompt):
         text = (data.get("text") or "").strip()
     words = _plain(text)
     # A silent clip often comes back as a piece of the prompt, or as the end of a YouTube video.
-    echo = len(words.split()) >= 4 and words in _plain(prompt)
+    echo = not answer and len(words.split()) >= 4 and words in _plain(prompt)
+    if answer and len(words.split()) >= 2 and _plain(prompt).endswith(words):
+        return ""
     if not words or echo or re.fullmatch(r"(thank you( for watching)?|thanks for watching|you|bye)", words):
         return ""
     return text
@@ -111,14 +116,17 @@ def transcribe(audio_b64, ext, customers, answers="", expect=""):
     audio = base64.b64decode(audio_b64, validate=True)
     if len(audio) < MIN_BYTES:
         return {"transcript": "", "language": ""}
-    prompt = answers[:300] or ANSWERS.get(expect) or hint(customers)
+    usual = "" if answers else ANSWERS.get(expect, "")
+    prompt = answers[:300] or usual or hint(customers)
+    # One word is too little to tell the language by, and Hindi also takes "yes" and "ten".
+    expected = "hi" if usual else None
     model = model_for(expect)
     # "Ramesh, B-block" is a real answer, even though it is also in the prompt.
     echoed = "" if answers else prompt
     try:
-        data = _send(audio, ext, prompt, None, 8, model)
-        text = clean(data, echoed)
-        if OTHER_SCRIPT.search(text):
+        data = _send(audio, ext, prompt, expected, 8, model)
+        text = clean(data, echoed, bool(usual))
+        if not usual and OTHER_SCRIPT.search(text):
             data = _send(audio, ext, prompt, "hi", 6, model)
             text = clean(data, echoed)
     except urllib.error.HTTPError as e:
@@ -127,4 +135,4 @@ def transcribe(audio_b64, ext, customers, answers="", expect=""):
         raise Unavailable(f"HTTP {e.code}") from e
     except (urllib.error.URLError, TimeoutError, OSError) as e:
         raise Unavailable(repr(e)) from e
-    return {"transcript": text, "language": str(data.get("language") or "").lower()}
+    return {"transcript": text, "language": "" if usual else str(data.get("language") or "").lower()}
