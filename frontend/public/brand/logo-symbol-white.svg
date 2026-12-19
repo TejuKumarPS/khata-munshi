@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="50 194 924 658" role="img" aria-label="Khata Munshi">
+  <!-- For red backgrounds: white pages, with the spine, lines and voice wave cut out of them. -->
+  <mask id="cut" maskUnits="userSpaceOnUse" x="50" y="194" width="924" height="658">
+    <path fill="#fff" d="M95 262h834a45 45 0 0 1 45 45v470a45 45 0 0 1-45 45H586c-6 18-22 30-42 30h-64c-20 0-36-12-42-30H95a45 45 0 0 1-45-45V307a45 45 0 0 1 45-45Z"/>
+    <path fill="#fff" stroke="#000" stroke-width="64" stroke-linejoin="round" paint-order="stroke" d="M130 226q0-13 13-16c47-10 117-16 177-16 75 0 135 18 192 54 57-36 117-54 192-54 60 0 130 6 177 16q13 3 13 16v494q0 15-15 12c-49-10-115-16-175-16-75 0-135 16-192 46-57-30-117-46-192-46-60 0-126 6-175 16q-15 3-15-12Z"/>
+    <g fill="none" stroke="#000" stroke-width="34" stroke-linecap="round">
+      <path stroke-linecap="butt" d="M512 194v276M512 553v230"/>
+      <path d="M214 381h156q30 1 57 7"/>
+      <path d="M214 480h156c70 0 115 37 175 37 30 0 43-22 43-60"/>
+      <path d="M214 579h156c55 0 95 16 133 38"/>
+      <path d="M647 415v140M707 357v256M766 415v140M826 457v57"/>
+    </g>
+  </mask>
+  <path fill="#fff" mask="url(#cut)" d="M50 194h924v658H50z"/>
+</svg>
