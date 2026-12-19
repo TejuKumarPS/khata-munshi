@@ -25,6 +25,32 @@ All services run serverless in **Asia Pacific (Mumbai), `ap-south-1`**.
 * **No keys in git:** Only public identifiers (API URL, User Pool ID, App Client ID, Identity Pool ID) are documented; secrets and tokens are excluded from the repository.
 * **Known hackathon shortcuts:** Demo customers are fictional; both Lambdas currently share `khata-lambda-role` (production should use separate least-privilege roles per Lambda).
 
+## Keeping the Lambdas awake
+
+A Lambda that nobody used for a while needs 1 to 2 seconds to start. An EventBridge rule that calls both health checks every 5 minutes avoids most of that. Scheduled rules are free, and about 17,000 calls a month is far inside Lambda's free million. Run once, in CloudShell:
+
+```bash
+REGION=ap-south-1
+ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+aws events put-rule --region $REGION --name khata-keep-warm --schedule-expression "rate(5 minutes)"
+for T in "data /health" "voice /voice/health"; do
+  set -- $T
+  aws lambda add-permission --region $REGION --function-name khata-$1 --statement-id khata-keep-warm \
+    --action lambda:InvokeFunction --principal events.amazonaws.com \
+    --source-arn arn:aws:events:$REGION:$ACCOUNT:rule/khata-keep-warm
+  INPUT="{\\\"rawPath\\\":\\\"$2\\\",\\\"requestContext\\\":{\\\"http\\\":{\\\"method\\\":\\\"GET\\\"}}}"
+  aws events put-targets --region $REGION --rule khata-keep-warm \
+    --targets "[{\"Id\":\"$1\",\"Arn\":\"arn:aws:lambda:$REGION:$ACCOUNT:function:khata-$1\",\"Input\":\"$INPUT\"}]"
+done
+```
+
+## Saving
+
+- The running balance is kept on the customer, so a save does not read every old entry. The entry and the balance are written in one transaction. A customer without a stored balance gets one from their entries at the next save.
+- The Lambda role needs `dynamodb:PutItem`, `UpdateItem` and `GetItem` on the customers and entries tables.
+- Each `/entries`, `/voice/whisper` and `/voice/interpret` call writes one JSON line to CloudWatch with its times. Names, amounts and words are left out.
+- **Known limit:** the customers table has only `customer_id` as its key, so listing a shop's customers scans the table. That is fine for a few hundred customers. For real use, the key should be `shop_id` with `customer_id` as the sort key.
+
 ## Measured Performance & Cost
 
 * **Warm ledger read (`GET /ledger`):** `90 ms` (`225 ms` on first call), well under the `500 ms` target.

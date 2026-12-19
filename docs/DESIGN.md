@@ -42,6 +42,10 @@ Plus Jakarta Sans for everything. Instrument Serif italic for one word in the la
 - The section after it stays in place while scrolling plays one entry from speech to saved.
 - With reduced motion on, there is no parallax, tilt, smooth scrolling or looping movement.
 
+## Saved, at once
+
+"Saved" shows as soon as the save is sent, because the new balance is already known. If the save fails, the card comes back and says so, or a message does when the shopkeeper has moved on. Nothing is ever sent again by itself. New customers and corrections without a known balance still wait for the server.
+
 ## Words
 
 - English on screen. The app understands English, Hindi and a mix.

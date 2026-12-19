@@ -22,6 +22,7 @@ Owners: **A** is voice and AI (Lambda `khata-voice`), **B** is backend and data 
 | `POST /voice/upload-url` | A | `{"ext": "webm"}` | `{"upload_url", "s3_key"}` |
 | `POST /voice/transcribe` | A | `{"s3_key"}` | `{"job_name"}` |
 | `GET /voice/transcribe?job=NAME` | A | | `{"status", "transcript"}` |
+| `POST /voice/whisper` | A | `{"audio": "<base64>", "ext": "webm", "hint"?}` | `{"transcript", "language", "ms"}`, or 503 when Whisper is busy or has no key. The app then uses its other ways to listen |
 | `POST /voice/interpret` | A | see below | see below |
 | `GET /ledger` | B | | `{"customers": [...], "total_due"}` |
 | `GET /entries?customer_id=c001` | B | | `{"entries": [...]}`, newest first |
@@ -52,8 +53,10 @@ Typing an entry skips steps 1 to 3.
 ## Interpret, mode `entry`
 
 ```json
-{"transcript": "Ramesh ne do sau ka udhaar liya", "mode": "entry"}
+{"transcript": "Ramesh ne do sau ka udhaar liya", "mode": "entry", "customer_ids": ["c001", "c002"]}
 ```
+
+`customer_ids` is optional: the customers the app knows. The backend keeps each shop's list for 60 seconds, and reads it again when these differ. The ids are only compared, never trusted.
 
 The answer always has a `status` and the `transcript`.
 
@@ -101,7 +104,11 @@ The answer always has a `status` and the `transcript`.
 - For a new customer, the app calls `POST /customers` after the yes, then `POST /entries` with the new id.
 - A new customer also has `new_customer_description` and `new_customer_phone`. Each is null if it was not spoken.
 
+- **Two entries in one sentence** ("Kiran took 100 and paid 50"): the first is in the usual fields, the others are in `more`: `[{"action": "payment", "amount": 50, "note": ""}]`. `balance_after` is the balance after all of them. If one is for another customer, it also has its own `customer` and `balance_after`. `more` can come with `ready`, `needs_choice` and `needs_new_customer`.
+
 ## Interpret, modes `choose` and `yesno`
+
+The app understands plain answers by itself. It asks here only when it cannot.
 
 ```json
 {"transcript": "dairy wala", "mode": "choose", "candidates": [{"id": "c001", "name": "Ramesh", "description": "dairy wala"}]}
@@ -127,6 +134,14 @@ Answer: `{"status": "yes"}`, `{"status": "no"}` or `{"status": "unclear"}`.
 | `change_amount` | `entry_id` and the new `amount` |
 | `cancel_last` | nothing |
 
+Several entries from one sentence are saved together, or not at all:
+
+```json
+{"entries": [{"action": "credit", "customer_id": "c001", "amount": 100, "note": "dal"}, {"action": "payment", "customer_id": "c001", "amount": 50, "note": ""}], "transcript": "...", "request_id": "..."}
+```
+
+Send a `request_id` with every save. The same one never writes twice. The app never repeats a save by itself.
+
 A change or a cancel marks the old entry `voided`. It stays in the list and the app strikes it out.
 
 ## Objects
@@ -150,6 +165,7 @@ A change or a cancel marks the old entry `voided`. It stays in the list and the 
 Add `frontend/src/stream.js` and set `VITE_STREAMING=true`. The app finds the file by itself. Without it, the app uses the upload steps above.
 
 ```js
-export async function startStream(onPartial, onFinal) {} // call them with the text so far, and the final text
-export async function stopStream() {}
+// Calls back with the text so far, and the final text. `mic` is a microphone that is already open.
+// Gives a function that stops, and resolves with everything that was heard.
+export async function startStream(onPartial, onFinal, mic) {}
 ```
