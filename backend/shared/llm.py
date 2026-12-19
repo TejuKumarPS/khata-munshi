@@ -26,7 +26,7 @@ ACTION: {"intent": "credit|payment|change_amount|cancel_last|query_balance|uncle
 
 intent:
 - credit: the customer took goods, or money is put on their account (took, bought, udhaar liya, likh do, baaki likho, le gaye, ko diya).
-- payment: the customer paid money back (paid, gave, wapas diye, ne diye, chuka diye, jama kiye, paisa aaya).
+- payment: the customer paid money back (paid, gave, wapas diye, ne diye, chuka diye, jama kiye, paisa aaya). "X se 200 mile" or "mil gaye" means the shop received it from X.
 - change_amount: the last entry had a wrong amount and the right one is said (pehle wala galat tha 300 tha, 200 nahi 300 likho). amount is the right one.
 - cancel_last: remove the last entry (hata do, galti se likh diya, cancel kar do).
 - query_balance: asks how much a customer owes (kitna baaki hai, how much does X owe, hisaab batao).
@@ -226,6 +226,9 @@ def _converse(system, user, max_tokens=300, as_json=False, fast=False):
             tries.append((found[0], FAST_MODEL, *found[2:]))
         if found:
             tries.append(found)
+    # Last of all, because it gets some Hindi amounts wrong. It has its own limit, so it is often still free.
+    if not fast and groq_key():
+        tries.append(("openai", FAST_MODEL, "https://api.groq.com/openai/v1/chat/completions", groq_key()))
     for kind, model, url, key in tries:
         if left() < 1.5:
             break

@@ -27,9 +27,11 @@ class Unavailable(Exception):
 
 
 def hint(customers):
-    """Whisper copies the spelling it is shown here. It reads only the last 224 tokens."""
+    """Whisper copies the spelling and the language it is shown here. It reads only the last 224 tokens.
+
+    Without a Hinglish line it sometimes translates Hindi into English and loses what happened."""
     names = list(dict.fromkeys(c["name"] for c in customers))[:40]
-    return f"Kirana shop ledger. {GOODS}. Customers: {', '.join(names)}."
+    return f"{GOODS}. {', '.join(names)}. Bittu ne teen sau ka rashan liya, baaki kal dega. Bittu paid back 20 rupees."
 
 
 def _send(audio, ext, prompt, language, timeout):
