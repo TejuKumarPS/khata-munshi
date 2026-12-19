@@ -160,4 +160,5 @@ vite.config.ts.timestamp-*
 *.zip
 build/
 __pycache__/
+*.pyc
 .DS_Store
