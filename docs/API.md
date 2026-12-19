@@ -53,8 +53,15 @@ Typing an entry skips steps 1 to 3.
 ## Interpret, mode `entry`
 
 ```json
-{"transcript": "Ramesh ne do sau ka udhaar liya", "mode": "entry", "customer_ids": ["c001", "c002"]}
+{
+  "transcript": "and 50 more for milk", "mode": "entry", "language": "english",
+  "customers": [{"id": "c003", "balance": 400}],
+  "history": [{"said": "Sunita took 100 of rice", "did": "SAVED: credit 100 (rice) for Sunita [c003]"}],
+  "customer_ids": ["c003"]
+}
 ```
+
+With `customers`, the assistant in `backend/voice/agent.py` answers. Names come from the database, not from the request, and the balances sent are only for the AI to read: every amount shown or saved is worked out from the database. `history` is the last 4 turns. `language` is what Whisper heard, or empty for typed text. Without `customers`, the older single answer is used.
 
 `customer_ids` is optional: the customers the app knows. The backend keeps each shop's list for 60 seconds, and reads it again when these differ. The ids are only compared, never trusted.
 
@@ -66,7 +73,10 @@ The answer always has a `status` and the `transcript`.
 | `needs_choice` | Several match | `action`, `amount`, `note`, `question_text`, `candidates` |
 | `needs_new_customer` | A credit for an unknown name. A payment for one is `unclear` | `action`, `new_customer_name`, `amount`, `note`, `readback_text` |
 | `answer` | A balance question | `customer`, `balance`, `readback_text` |
+| `say` | A short question back, or the answer to a general question. Nothing to save | `text` (English, for the screen), `listen` (true when an answer is expected) |
 | `unclear` | Not understood | `readback_text` |
+
+The assistant also adds `lang` (`en`, `hi` or `hinglish`: the language to answer in), `reply` (what to say aloud, only when it says the same as the card) and `advance` (true when more is paid than is owed, so the app asks first). In `needs_choice`, a candidate can have an own `amount`: "Ramesh paid everything" is another amount for each Ramesh.
 
 `action` is `credit`, `payment`, `change_amount` or `cancel_last`. In `needs_choice` it can also be `query_balance`.
 
@@ -99,7 +109,7 @@ The answer always has a `status` and the `transcript`.
 }
 ```
 
-- `target_entry` is filled only for corrections: `{"entry_id", "type", "amount", "ts"}`, the customer's newest entry that is not voided.
+- `target_entry` is filled only for corrections: `{"entry_id", "type", "amount", "ts"}`, the customer's newest entry that is not voided, or an older one if that was asked for.
 - For a balance question about two people with one name, `action` is `query_balance` and each `confirm_text` is the answer. Nothing is saved.
 - For a new customer, the app calls `POST /customers` after the yes, then `POST /entries` with the new id.
 - A new customer also has `new_customer_description` and `new_customer_phone`. Each is null if it was not spoken.

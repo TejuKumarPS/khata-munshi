@@ -12,7 +12,7 @@ All services run serverless in **Asia Pacific (Mumbai), `ap-south-1`**.
 | **Amazon S3** | Private audio bucket with Block Public Access enabled, CORS for presigned `PUT`/`GET`, and a 1-day lifecycle expiry (`expire-1-day`) |
 | **Amazon Transcribe** | Speech-to-text for Hindi, English, and Hinglish (batch + optional live streaming) |
 | **Amazon Bedrock** | Converse API extracts structured intent/customer/amount JSON only; deterministic code validates every field and writes all spoken text |
-| **Amazon Polly** | Neural voice `Kajal` (`en-IN`) speaks readbacks, balance answers, and daily summaries |
+| **Amazon Polly** | `Kajal` (`hi-IN`, `en-IN`) with the generative engine in `eu-central-1`, or neural in `ap-south-1` when that fails. `POLLY_GENERATIVE_REGION` set to empty keeps it neural. Generative is free only up to 100,000 characters a month for an account's first 12 months. She speaks readbacks, balance answers, and daily summaries |
 | **Amazon Cognito** | User Pool (`khata-web`) for email/password login + JWT tokens; Identity Pool (`khata-identity-pool`) with guest IAM role restricted solely to Transcribe streaming |
 | **Amazon EventBridge Scheduler** | Daily 9:00 AM IST reminders job and 9:00 PM IST summary job targeting `khata-data` |
 | **Amazon CloudWatch & SNS** | Dashboard (`khata-munshi`), Lambda error logs, and `khata-data-errors` / `khata-voice-errors` email alarms |

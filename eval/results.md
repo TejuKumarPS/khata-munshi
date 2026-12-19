@@ -117,3 +117,18 @@ The one miss was Whisper turning Hindi into English ("has put in 200"). With a H
 test_B on the big model was run before one instruction was added ("se mil gaye" means received), the rest after it. The full dev set was not run, to stay inside 100 requests a day.
 
 The small model misreads some Hindi amounts ("ek sau bees" as 112), so it is used only when nothing else answers. The app checks every amount against its own number rules.
+
+## With the assistant, Dec 19
+
+The big Groq model had used up its 100 requests of the day, so these were answered by `gemini-3.5-flash-lite`, the second in line, with the other models switched off. In the app a busy Gemini is followed by the small Groq model and the app's own rules.
+
+| Set | Right | Median | Worst | Missed |
+| --- | --- | --- | --- | --- |
+| agent.jsonl, 30 new sentences | 29 of 30 | 1.1 s | 3.2 s | An extra person in "which Ramesh", fixed since |
+| test_B.csv, typed | 15 of 15 | 1.1 s | 2.4 s | |
+| test_C.csv, typed | 14 of 15 | 1.1 s | 3.1 s | Gemini was busy |
+| dev.jsonl, every 2nd sentence | 29 of 31 | 1.0 s | 3.8 s | Gemini was busy, and a new customer with a wrong number |
+| 15 recorded clips, sound to answer | 13 of 15 | 1.5 s | 3.3 s | Gemini was busy, twice |
+| 10 synthetic clips, sound to answer | 8 of 10 | 1.7 s | 2.7 s | Two new customers were asked about instead of proposed. Instructions changed since |
+
+The instructions were improved between these runs, and the sets were not all run again. The big model was only tried on a handful of sentences: about 0.5 to 1.0 s each. The small model got 7 of 10 of the new sentences, mostly because it wrote broken tool calls.

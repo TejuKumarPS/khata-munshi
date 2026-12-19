@@ -7,11 +7,15 @@ Amazon Transcribe listens live at the same time. When Whisper is busy, its words
 1. **Record:** The app captures up to 15 seconds of audio from the shopkeeper's microphone (using live PCM streaming via Amazon Transcribe Streaming when enabled, or `webm`/`mp4` recording as the batch fallback).
 2. **Upload:** In batch mode, `POST /voice/upload-url` returns a short-lived presigned S3 PUT URL, and the browser uploads the audio clip straight to S3 without passing through Lambda.
 3. **Transcribe:** `POST /voice/transcribe` starts an Amazon Transcribe job that works out Indian English or Hindi by itself (`LANGUAGE_MODE=multi`), and `GET /voice/transcribe` polls until the transcript is ready.
-4. **Extract with an AI model:** `POST /voice/interpret` sends the transcript and the shop's customer list to Amazon Bedrock, or straight to Groq when `MODEL_ID` is blank, to get only structured JSON: up to 4 actions, each with `intent`, `customer_ids`, `new_customer_name`, `amount` and `note`. It also corrects words that were misheard, and writes names in English letters. One model gets 6 seconds, all of them together 18.
-5. **Decide in code:** Pure Python rules in `backend/voice/decide.py` check the fields against DynamoDB and return one of five statuses (`ready`, `needs_choice`, `needs_new_customer`, `answer`, or `unclear`) using fixed English templates.
-6. **Read back with Polly:** Before anything is saved, the app reads the confirmation sentence aloud via Amazon Polly (`POST /speak`, voice Kajal), and saves to DynamoDB only after the shopkeeper taps Confirm or says yes.
+4. **Understand with an assistant:** `POST /voice/interpret` gives the model the customers with their balances, the last 4 turns and today's date. It answers through tools: `find_customers` and `get_last_entries` only read, `propose` is the final answer. Most sentences need one request, and never more than three. The order is Groq GPT-OSS 120b, then Gemini, then OpenRouter if it is set, then Groq's small model, then the app's own rules. No tool can save.
 
-**Why the model never writes spoken numbers:** LLMs can hallucinate or miscalculate totals, so `decide.py` computes every balance and formats every readback sentence from deterministic templates and DynamoDB data. The app speaks and writes English; the shopkeeper can speak Hindi, Hinglish, or English.
+   *The older way, still used for Bedrock:* sends the transcript and the shop's customer list to Amazon Bedrock, or straight to Groq when `MODEL_ID` is blank, to get only structured JSON: up to 4 actions, each with `intent`, `customer_ids`, `new_customer_name`, `amount` and `note`. It also corrects words that were misheard, and writes names in English letters. One model gets 6 seconds, all of them together 18.
+5. **Check in code:** `backend/voice/guard.py` checks every proposal. Customers must exist in this shop, amounts must have been said (or follow from what was said), and a full balance is read from the database. Paying more than is owed is asked about first, unless "advance" was said. If the AI's spoken sentence does not match the card, the app says its own.
+
+   `backend/voice/decide.py` then checks the fields against DynamoDB and return one of five statuses (`ready`, `needs_choice`, `needs_new_customer`, `answer`, or `unclear`) using fixed English templates.
+6. **Read back with Polly:** Before anything is saved, the app reads the confirmation sentence aloud via Amazon Polly (`POST /speak`, voice Kajal, in Hindi, Hinglish or English like the shopkeeper), and saves to DynamoDB only after the shopkeeper taps Confirm or says yes.
+
+**Why the model never writes spoken numbers:** LLMs can hallucinate or miscalculate totals, so `decide.py` computes every balance and formats every readback sentence from deterministic templates and DynamoDB data. The card is always in English. The app speaks the language the shopkeeper just spoke.
 
 ## Free limits
 
@@ -20,6 +24,7 @@ Groq allows 10 requests a minute and 100 a day for each model. One spoken entry 
 | Lambda setting (`khata-voice`) | Meaning |
 | --- | --- |
 | `FALLBACK1_KEY` | The Groq key. Used for Whisper and for understanding |
+| `FALLBACK2_KEY`, `FALLBACK2_MODEL` | Gemini. It takes over when Groq is busy, so set it |
 | `FAST_MODEL` | Small model for answers. Default `openai/gpt-oss-20b` |
 | `WHISPER_MODEL` | Default `whisper-large-v3`. Also `whisper-large-v3-turbo` |
 | `LANGUAGE_MODE` | Keep `multi`, for the slower Transcribe path |
