@@ -22,6 +22,16 @@ export interface Candidate extends CustomerRef {
   balance_after?: number | null
 }
 
+/** Another entry from the same sentence: "took 100 and paid 50". Saved together with the first. */
+export interface ExtraEntry {
+  action: EntryType
+  amount: number
+  note: string
+  /** Only when it is for someone else than the first entry. */
+  customer?: CustomerRef
+  balance_after?: number | null
+}
+
 export interface ReadyResponse {
   status: 'ready'
   action: Action
@@ -32,6 +42,7 @@ export interface ReadyResponse {
   balance_after: number | null
   readback_text: string
   transcript: string
+  more?: ExtraEntry[]
 }
 
 export interface ChoiceResponse {
@@ -42,6 +53,7 @@ export interface ChoiceResponse {
   question_text: string
   candidates: Candidate[]
   transcript: string
+  more?: ExtraEntry[]
 }
 
 export interface NewCustomerResponse {
@@ -55,6 +67,7 @@ export interface NewCustomerResponse {
   note: string
   readback_text: string
   transcript: string
+  more?: ExtraEntry[]
 }
 
 export interface AnswerResponse {
@@ -136,6 +149,15 @@ export interface SaveEntryBody {
   note?: string
   transcript: string
   entry_id?: string
+  /** The same for every try of one save, so the backend never writes it twice. */
+  request_id?: string
+}
+
+/** Several credits and payments from one sentence. All of them are saved, or none. */
+export interface SaveEntriesBody {
+  entries: { action: EntryType; customer_id: string; amount: number; note: string }[]
+  transcript: string
+  request_id: string
 }
 
 export interface SaveEntryResponse {
@@ -169,12 +191,16 @@ export interface Backend {
   uploadAudio(url: string, blob: Blob): Promise<void>
   startTranscribe(s3Key: string): Promise<{ job_name: string }>
   pollTranscript(job: string): Promise<string>
-  interpret(transcript: string): Promise<InterpretResponse>
+  /** @param hint words to expect in the answer to a question */
+  whisper(clip: Blob, ext: string, hint?: string): Promise<{ transcript: string; language: string }>
+  /** @param customerIds the customers the app knows, so the backend can tell if its own list is old */
+  interpret(transcript: string, customerIds?: string[]): Promise<InterpretResponse>
   interpretChoice(transcript: string, candidates: CustomerRef[]): Promise<ChooseResponse>
   interpretYesNo(transcript: string): Promise<YesNoResponse>
   /** @param name whose name to pause after, if the sentence has one */
   speak(text: string, name?: string): Promise<SpeakResponse>
   saveEntry(body: SaveEntryBody): Promise<SaveEntryResponse>
+  saveEntries(body: SaveEntriesBody): Promise<SaveEntryResponse>
   createCustomer(body: CreateCustomerBody): Promise<CreateCustomerResponse>
   setPhone(customerId: string, phone: string): Promise<{ customer_id: string; phone: string }>
   getLedger(): Promise<Ledger>

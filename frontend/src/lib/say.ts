@@ -1,5 +1,6 @@
 import { api } from '../api'
 import { playBase64, speakWithBrowser } from '../audio'
+import { mark } from './timing'
 
 /**
  * Reads text aloud with Amazon Polly, or with the browser voice when Polly cannot be used.
@@ -13,6 +14,7 @@ export async function say(text: string, stillWanted: () => boolean = () => true,
     // Fall through to the browser voice.
   }
   if (!stillWanted()) return
+  mark('voice starts')
   if (audio) {
     try {
       await playBase64(audio)

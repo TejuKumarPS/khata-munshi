@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  already, askPhone, daySummary, newCustomer, owes, readback, savedNow, saveToOwner, spokenAs, unclear, whichOne,
+  already, askPhone, daySummary, newCustomer, owes, readback, readbackAll, savedNow, saveToOwner, spokenAs, unclear, whichOne,
 } from './sentences'
 
 const ramesh = { name: 'Ramesh', description: 'dairy wala' }
@@ -21,12 +21,20 @@ describe('what the app says', () => {
     [whichOne('Ramesh', ['tailor', 'tailor']), 'Which Ramesh: tailor, or tailor?'],
     [whichOne('Ramesh', ['', '']), 'Which Ramesh?'],
     [askPhone('Abhishek'), "Abhishek's new here. Want to add their number?"],
-    [newCustomer('Karan', 'credit', 250), "Karan's new here. Add them with 250 rupees on credit?"],
+    [newCustomer('Karan', [{ action: 'credit', amount: 250 }]), "Karan's new here. Add them with 250 rupees on credit?"],
     [savedNow({ name: 'Abhishek', description: '' }, 990), 'Done. Abhishek owes 990 rupees now.'],
     [savedNow(mohan, 0), "Done. Mohan's all settled."],
     [owes(ramesh, 100000), 'Ramesh, dairy wala, owes 100000 rupees in total.'],
     [owes(mohan, -50), 'Mohan has paid 50 rupees in advance.'],
   ])('%s', (said, want) => expect(said).toBe(want))
+
+  it('says two entries in one sentence', () => {
+    const took = { action: 'credit' as const, customer: mohan, amount: 100, note: 'groceries' }
+    const paid = { action: 'payment' as const, customer: mohan, amount: 50 }
+    expect(readbackAll([took, paid])).toBe('Got it. Mohan took 100 rupees of groceries and paid back 50. Shall I save it?')
+    expect(readbackAll([{ ...took, note: '' }, { ...paid, customer: ramesh }]))
+      .toBe('Got it. Mohan took 100 rupees and Ramesh, dairy wala, paid back 50 rupees. Shall I save it?')
+  })
 
   it('leaves out a long note', () =>
     expect(readback({ action: 'credit', customer: mohan, amount: 90, target: null, note: 'two big bags of rice' }))

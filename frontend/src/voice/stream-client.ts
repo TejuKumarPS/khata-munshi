@@ -1,11 +1,11 @@
 /**
- * Live transcription (Amazon Transcribe streaming). The client itself is `src/stream.js`, owned
- * by the voice API. This loads it when the file exists and VITE_STREAMING is "true"; otherwise
- * the app records a clip and uses batch transcription.
+ * Live transcription (Amazon Transcribe streaming). The client itself is `src/stream.js`. This
+ * loads it when VITE_STREAMING is "true". Without it, the recorded clip is all there is.
  */
 export interface StreamClient {
-  startStream: (onPartial: (text: string) => void, onFinal: (text: string) => void) => Promise<void> | void
-  stopStream: () => Promise<void> | void
+  startStream: (
+    onPartial: (text: string) => void, onFinal: (text: string) => void, mic?: MediaStream,
+  ) => Promise<() => Promise<string>>
 }
 
 const files = import.meta.glob<StreamClient>('../stream.{js,ts}')

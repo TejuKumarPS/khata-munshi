@@ -15,12 +15,15 @@ export class MicError extends Error {
 export interface Clip {
   blob: Blob
   ext: 'webm' | 'mp4'
+  /** False when nobody seems to have said anything. */
+  spoke: boolean
 }
 
 export interface Recording {
   /** Resolves when the clip is complete, whether by stop() or by the time limit. */
   done: Promise<Clip>
   stop: () => void
+  mic: MediaStream
 }
 
 let ctx: AudioContext | undefined
@@ -53,7 +56,41 @@ export function micLevel(): number {
   return Math.min(1, Math.sqrt(sum / samples.length) * 4)
 }
 
-export async function startRecording(maxMs = 15_000): Promise<Recording> {
+const LISTEN_EVERY_MS = 60
+
+/**
+ * Notices when someone has finished talking. Feed it the loudness every LISTEN_EVERY_MS. What counts
+ * as talking depends on how noisy the shop is and on how loud the voice has been.
+ */
+export function silenceDetector(quietMs: number) {
+  let low = 1
+  let high = 0
+  let talking = 0
+  let quiet = 0
+  let spoke = false
+  return {
+    /** True once there was speech and then `quietMs` of silence. */
+    hear(level: number): boolean {
+      low = Math.min(low, level)
+      high = Math.max(high, level)
+      if (level > Math.max(0.006, low * 2.5, high * 0.15)) {
+        talking += LISTEN_EVERY_MS
+        quiet = 0
+        // A click or a knock is shorter than a word.
+        if (talking >= 180) spoke = true
+      } else {
+        quiet += LISTEN_EVERY_MS
+        if (quiet >= 300 && !spoke) talking = 0
+      }
+      return spoke && quiet >= quietMs
+    },
+    /** A microphone that measures nothing at all is not proof of silence. */
+    spoke: () => spoke || high === 0,
+  }
+}
+
+/** @param quietMs stops by itself this long after the last word */
+export async function startRecording(maxMs: number, quietMs: number): Promise<Recording> {
   if (typeof MediaRecorder === 'undefined' || !navigator.mediaDevices) throw new MicError('mic_missing')
   let mic: MediaStream
   try {
@@ -73,7 +110,7 @@ export async function startRecording(maxMs = 15_000): Promise<Recording> {
   samples = new Uint8Array(node.fftSize)
 
   const type = pickType()
-  const rec = new MediaRecorder(mic, type ? { mimeType: type } : undefined)
+  const rec = new MediaRecorder(mic, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 48_000 })
   const chunks: Blob[] = []
   rec.ondataavailable = (e) => {
     if (e.data.size) chunks.push(e.data)
@@ -81,19 +118,26 @@ export async function startRecording(maxMs = 15_000): Promise<Recording> {
   const stop = () => {
     if (rec.state === 'recording') rec.stop()
   }
+  const voice = silenceDetector(quietMs)
+  const wave = new Float32Array(node.fftSize)
+  const listening = setInterval(() => {
+    node.getFloatTimeDomainData(wave)
+    if (voice.hear(Math.sqrt(wave.reduce((sum, v) => sum + v * v, 0) / wave.length))) stop()
+  }, LISTEN_EVERY_MS)
   const done = new Promise<Clip>((resolve) => {
     rec.onstop = () => {
       clearTimeout(timer)
+      clearInterval(listening)
       mic.getTracks().forEach((t) => t.stop())
       source.disconnect()
       if (analyser === node) analyser = undefined
       const mime = rec.mimeType || 'audio/webm'
-      resolve({ blob: new Blob(chunks, { type: mime }), ext: mime.includes('mp4') ? 'mp4' : 'webm' })
+      resolve({ blob: new Blob(chunks, { type: mime }), ext: mime.includes('mp4') ? 'mp4' : 'webm', spoke: voice.spoke() })
     }
   })
   rec.start()
   const timer = setTimeout(stop, maxMs)
-  return { done, stop }
+  return { done, stop, mic }
 }
 
 export function stopPlayback() {

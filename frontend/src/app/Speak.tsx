@@ -1,22 +1,24 @@
 import { GearSixIcon, KeyboardIcon, MicrophoneIcon, PaperPlaneTiltIcon, StopIcon } from '@phosphor-icons/react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useAccount } from '../account/session'
 import { micLevel } from '../audio'
 import { possessive, rupees } from '../lib/format'
 import { ease, glide } from '../lib/motion'
+import { problems } from '../lib/problems'
 import { useShop } from '../lib/shop'
+import { TIMING, useTiming } from '../lib/timing'
 import type { LedgerCustomer } from '../lib/types'
 import { Sheet } from '../ui/Sheet'
 import { Wave } from '../ui/Wave'
-import { useVoiceFlow, type Phase } from '../voice/useVoiceFlow'
+import { useVoiceFlow, type FlowError, type Phase } from '../voice/useVoiceFlow'
 import { Result } from './Results'
 import { Settings } from './Settings'
 import { useShell } from './ShellContext'
 
 const NOBODY: LedgerCustomer[] = []
 const EXAMPLES = ['Ramesh took 200 on credit', 'Aslam paid back 500', 'How much does Vikram owe?']
-const THINKING: Phase['name'][] = ['uploading', 'transcribing', 'interpreting']
+const THINKING: Phase['name'][] = ['transcribing', 'interpreting']
 const SHEETS: Phase['name'][] = ['confirming', 'choosing', 'confirming_new', 'answering', 'unclear', 'saving', 'saved', 'error']
 
 /** Rings that grow out of the mic with the sound of the voice. */
@@ -75,6 +77,12 @@ const word = {
   transition: { duration: 0.2 },
 }
 
+/** How long each step took, for ?debug=1. */
+function Timing() {
+  const lines = useTiming()
+  return lines.length ? <pre className="timing" aria-hidden="true">{lines.join('\n')}</pre> : null
+}
+
 /** Everything that is not the mic. It blurs away while the shopkeeper talks. */
 const veil = (shown: boolean) => ({
   initial: false as const,
@@ -89,7 +97,14 @@ export function Speak() {
   const { noteSaved, ledger } = useShop()
   const { toast, setQuiet } = useShell()
   const { shopName } = useAccount()
-  const flow = useVoiceFlow(noteSaved, ledger.data?.customers ?? NOBODY)
+  const lost = useCallback(
+    (name: string, kind: FlowError) =>
+      toast(kind === 'unsure'
+        ? { text: `${possessive(name)} entry may not be saved`, detail: 'Check the ledger before adding it again.' }
+        : { text: `${possessive(name)} entry was not saved`, detail: problems[kind] }),
+    [toast],
+  )
+  const flow = useVoiceFlow(noteSaved, ledger.data?.customers ?? NOBODY, lost)
   const { phase, cancel } = flow
   const [typing, setTyping] = useState(false)
   const [text, setText] = useState('')
@@ -109,12 +124,14 @@ export function Speak() {
 
   useEffect(() => {
     if (phase.name !== 'saved') return
-    const { customer, balance } = phase
+    const { customer, balance, entries } = phase
     const detail =
       balance > 0 ? `${customer.name} owes ${rupees(balance)}` : balance < 0 ? `${rupees(balance)} paid in advance` : 'All settled'
     setText('')
     // After the check mark, so the toast arrives as the sheet leaves.
-    const timer = setTimeout(() => toast({ text: `Saved to ${possessive(customer.name)} khata`, detail }), 1000)
+    const timer = setTimeout(() => toast({
+      text: entries > 1 ? `Saved ${entries} entries` : `Saved to ${possessive(customer.name)} khata`, detail,
+    }), 1000)
     return () => clearTimeout(timer)
   }, [phase, toast])
 
@@ -262,6 +279,7 @@ export function Speak() {
           }}
         />
       </Sheet>
+      {TIMING && <Timing />}
       <Settings open={settings} onClose={() => setSettings(false)} />
     </div>
   )

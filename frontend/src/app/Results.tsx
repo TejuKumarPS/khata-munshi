@@ -1,7 +1,7 @@
-import { MicrophoneIcon, SpeakerHighIcon } from '@phosphor-icons/react'
+import { MicrophoneIcon, PencilSimpleIcon, SpeakerHighIcon } from '@phosphor-icons/react'
 import { motion } from 'motion/react'
 import { useState, type FormEvent } from 'react'
-import { rupees } from '../lib/format'
+import { possessive, rupees } from '../lib/format'
 import { glide } from '../lib/motion'
 import { normalizePhone } from '../lib/phone'
 import { problems } from '../lib/problems'
@@ -90,21 +90,32 @@ export function GaveGot({ value, onChange }: { value: Action; onChange: (a: 'cre
 
 function Ready({ phase, flow }: { phase: Extract<Phase, { name: 'confirming' }>; flow: VoiceFlow }) {
   const { draft, listen } = phase
-  const [editing, setEditing] = useState<{ action: Action; amount: number } | null>(null)
+  const [editing, setEditing] = useState<{ action: Action; amount: number; at: number } | null>(null)
   const { customer, action, target } = draft
   const amount = (action === 'cancel_last' ? target?.amount : draft.amount) ?? 0
   const isGot = (action === 'change_amount' ? target?.type : action) === 'payment'
+  const several = draft.more.length > 0
+  /** One sentence about more than one customer. */
+  const others = draft.more.some((m) => m.customer)
+  const lines = [
+    { action, amount, note: draft.note, customer, after: draft.balanceAfter },
+    ...draft.more.map((m) => ({ ...m, customer: m.customer ?? customer, after: m.balance_after })),
+  ]
+  const edit = (a: Action, n: number, at = 0) => {
+    flow.hold()
+    setEditing({ action: a, amount: n, at })
+  }
 
   if (editing) {
     return (
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          flow.revise(editing.action, editing.amount)
+          flow.revise(editing.action, editing.amount, editing.at)
           setEditing(null)
         }}
       >
-        <p className="sheet-title">Edit entry for {customer.name}</p>
+        <p className="sheet-title">Edit entry for {(draft.more[editing.at - 1]?.customer ?? customer).name}</p>
         {action !== 'change_amount' && (
           <GaveGot value={editing.action} onChange={(a) => setEditing({ ...editing, action: a })} />
         )}
@@ -119,10 +130,30 @@ function Ready({ phase, flow }: { phase: Extract<Phase, { name: 'confirming' }>;
     <>
       <Heard text={draft.transcript} />
       {draft.notice && <p className="notice">{draft.notice}</p>}
-      <Who customer={customer} />
-      <p className={`big ${isGot ? 'got' : 'due'}`}>
-        <span>{verb[action]}</span> <Money value={amount} />
-      </p>
+      {!others && <Who customer={customer} />}
+      {several ? (
+        <ul className="several">
+          {lines.map((line, at) => (
+            <li key={at}>
+              {others && <Who customer={line.customer} />}
+              <button type="button" onClick={() => edit(line.action, line.amount, at)} aria-label={`Edit ${verb[line.action]} ${rupees(line.amount)}`}>
+                <span className={`big ${line.action === 'payment' ? 'got' : 'due'}`}>
+                  <span>{verb[line.action]}</span> <Money value={line.amount} />
+                </span>
+                {line.note && <small>For {line.note}</small>}
+                <PencilSimpleIcon size={18} />
+              </button>
+              {others && line.after != null && (
+                <small>{line.after < 0 ? 'Advance after this' : 'Will owe after this'} {rupees(line.after)}</small>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className={`big ${isGot ? 'got' : 'due'}`}>
+          <span>{verb[action]}</span> <Money value={amount} />
+        </p>
+      )}
       <dl className="facts">
         {action === 'change_amount' && target && (
           <div>
@@ -130,13 +161,13 @@ function Ready({ phase, flow }: { phase: Extract<Phase, { name: 'confirming' }>;
             <dd className="num">{rupees(target.amount)}</dd>
           </div>
         )}
-        {draft.note && (
+        {draft.note && !several && (
           <div>
             <dt>For</dt>
             <dd>{draft.note}</dd>
           </div>
         )}
-        {draft.balanceAfter !== null && (
+        {draft.balanceAfter !== null && !others && (
           <div>
             <dt>{draft.balanceAfter < 0 ? 'Advance after this' : 'Will owe after this'}</dt>
             <dd className="num">{rupees(draft.balanceAfter)}</dd>
@@ -149,12 +180,11 @@ function Ready({ phase, flow }: { phase: Extract<Phase, { name: 'confirming' }>;
           type="button"
           className="btn btn-plain"
           onClick={() => {
-            if (action === 'cancel_last') return flow.cancel()
-            flow.hold()
-            setEditing({ action, amount })
+            if (action === 'cancel_last' || several) return flow.cancel()
+            edit(action, amount)
           }}
         >
-          {action === 'cancel_last' ? 'Keep it' : 'Edit'}
+          {action === 'cancel_last' ? 'Keep it' : several ? 'Cancel' : 'Edit'}
         </button>
         <button type="button" className="btn btn-main" onClick={flow.accept}>
           Confirm
@@ -207,9 +237,11 @@ function NewPerson({ phase, flow }: { phase: Extract<Phase, { name: 'confirming_
           }}
         />
       </div>
-      <p className={`big ${draft.action === 'payment' ? 'got' : 'due'}`}>
-        <span>{verb[draft.action]}</span> <Money value={draft.amount} />
-      </p>
+      {[draft, ...draft.more].map((line, i) => (
+        <p key={i} className={`big ${line.action === 'payment' ? 'got' : 'due'}`}>
+          <span>{verb[line.action]}</span> <Money value={line.amount} />
+        </p>
+      ))}
       <ListenLine listen={listen} ms={YESNO_MS} flow={flow} ask="Say yes or no" typed={draft.asking} />
       <div className="pair">
         {draft.asking ? (
@@ -312,6 +344,9 @@ export function Result({ phase, flow, onType }: { phase: Phase; flow: VoiceFlow;
     case 'error':
       return (
         <div role="alert">
+          {phase.unsaved && phase.kind !== 'unsure' && (
+            <p className="notice">{possessive(phase.unsaved)} entry was not saved.</p>
+          )}
           <p className="sheet-title">{problems[phase.kind]}</p>
           <div className="pair">
             <button type="button" className="btn btn-plain" onClick={phase.kind === 'unsure' ? flow.cancel : onType}>

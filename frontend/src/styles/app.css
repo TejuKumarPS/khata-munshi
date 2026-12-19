@@ -191,6 +191,19 @@ small { font-size: 12px; color: var(--ink-3); display: block; line-height: 1.4; 
 .entry-card p span { font-size: 13px; color: var(--ink-2); }
 .big { font-size: 17px; font-weight: 600; margin: 14px 0 10px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .big .num { font-size: 28px; font-weight: 700; letter-spacing: -0.01em; }
+.several { display: grid; gap: 8px; margin: 12px 0; }
+.several button {
+  width: 100%; min-height: 56px; padding: 8px 14px; display: flex; align-items: center; gap: 8px; text-align: left;
+  background: #fff; border: 1px solid var(--line); border-radius: var(--r-card);
+}
+.several .entry-card { margin-bottom: 6px; }
+.several .big { margin: 0; }
+.several li > small { padding: 4px 14px 0; }
+.several svg { margin-left: auto; flex: none; color: var(--ink-3); }
+.timing {
+  position: fixed; z-index: 99; left: 8px; top: 64px; max-width: calc(100vw - 16px); padding: 8px 10px; border-radius: 8px;
+  background: rgba(0, 0, 0, 0.8); color: #fff; font-size: 11px; line-height: 1.5; white-space: pre-wrap; pointer-events: none;
+}
 .facts { font-size: 14px; }
 .facts div { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0; border-top: 1px solid var(--line); }
 .facts dt { color: var(--ink-2); }

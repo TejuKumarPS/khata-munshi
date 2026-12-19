@@ -1,13 +1,16 @@
 /** All network calls. With VITE_USE_MOCK=true every call is answered by mock.ts instead. */
 import { AccountError, ACCOUNTS_ON, endSession, idToken, isDemo } from './account/session'
-import { readChoice, readSentence } from './lib/read'
-import type { Backend, ChooseResponse, InterpretResponse } from './lib/types'
+import { readSentence } from './lib/read'
+import type { Backend, InterpretResponse } from './lib/types'
 
 const BASE = (import.meta.env.VITE_API_BASE ?? '').replace(/\/$/, '')
 const KEY = import.meta.env.VITE_DEMO_KEY ?? ''
 export const IS_MOCK = import.meta.env.VITE_USE_MOCK === 'true'
 
 const TIMEOUT_MS = 20_000
+/** Whisper answers in a second or so. Past this, the live words or Transcribe take over. */
+const WHISPER_MS = 10_000
+const MAYBE_TWO = /[,;]|\s(aur|and|phir|then|और|फिर)\s/i
 const POLL_EVERY_MS = 1_500
 const POLL_GIVE_UP_MS = 60_000
 
@@ -22,9 +25,9 @@ export class ApiError extends Error {
   }
 }
 
-async function request(url: string, init: RequestInit): Promise<Response> {
+async function request(url: string, init: RequestInit, ms = TIMEOUT_MS): Promise<Response> {
   try {
-    return await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) })
+    return await fetch(url, { ...init, signal: AbortSignal.timeout(ms) })
   } catch (cause) {
     const timedOut = cause instanceof DOMException && cause.name === 'TimeoutError'
     throw new ApiError(timedOut ? 'timeout' : 'offline', String(cause))
@@ -42,7 +45,14 @@ async function token(): Promise<string | null> {
   }
 }
 
-async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+const base64 = (blob: Blob) => new Promise<string>((resolve, reject) => {
+  const reader = new FileReader()
+  reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '')
+  reader.onerror = () => reject(new ApiError('transcribe', 'clip could not be read'))
+  reader.readAsDataURL(blob)
+})
+
+async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown, ms?: number): Promise<T> {
   const isPost = method === 'POST'
   const login = await token()
   // The API's CORS rule allows these three headers only.
@@ -54,7 +64,7 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown): Pr
       ...(isPost ? { 'content-type': 'application/json' } : {}),
     },
     ...(isPost ? { body: JSON.stringify(body ?? {}) } : {}),
-  })
+  }, ms)
   if (res.status === 401 && login) endSession(login)
   const data: unknown = await res.json().catch(() => null)
   if (!res.ok || data === null) {
@@ -89,26 +99,32 @@ const http: Backend = {
     }
     throw new ApiError('timeout', 'transcription timed out')
   },
+  whisper: async (clip, ext, hint) =>
+    call('POST', '/voice/whisper', { audio: await base64(clip), ext, ...(hint ? { hint } : {}) }, WHISPER_MS),
   // The API answers "unclear" both for an unclear sentence and when its AI model fails,
   // so the app then tries its own rules. Nothing is saved before the shopkeeper says yes.
-  async interpret(transcript) {
-    const r = await call<InterpretResponse>('POST', '/voice/interpret', { transcript, mode: 'entry' })
-    if (r.status !== 'unclear') return r
+  async interpret(transcript, customerIds) {
+    const r = await call<InterpretResponse>('POST', '/voice/interpret', {
+      transcript, mode: 'entry', ...(customerIds?.length ? { customer_ids: customerIds } : {}),
+    })
+    // "Took 100 and paid 50" is two entries. If the AI gave only one of them, half would be lost.
+    const half = (r.status === 'ready' || r.status === 'needs_choice' || r.status === 'needs_new_customer')
+      && (r.action === 'credit' || r.action === 'payment') && !r.more && MAYBE_TWO.test(transcript)
+    if (r.status !== 'unclear' && !half) return r
     try {
       const { customers } = await http.getLedger()
       const own = await readSentence(transcript, customers, async (id) => (await http.getEntries(id)).entries)
-      return own.status === 'unclear' ? r : own
+      return own.status === 'unclear' || (half && !('more' in own && own.more)) ? r : own
     } catch {
       return r
     }
   },
-  async interpretChoice(transcript, candidates) {
-    const r = await call<ChooseResponse>('POST', '/voice/interpret', { transcript, mode: 'choose', candidates })
-    return r.status === 'unclear' ? readChoice(transcript, candidates) : r
-  },
+  interpretChoice: (transcript, candidates) =>
+    call('POST', '/voice/interpret', { transcript, mode: 'choose', candidates }),
   interpretYesNo: (transcript) => call('POST', '/voice/interpret', { transcript, mode: 'yesno' }),
   speak: (text, name) => call('POST', '/speak', { text, lang: 'en-IN', ...(name ? { name } : {}) }),
   saveEntry: (body) => call('POST', '/entries', body),
+  saveEntries: (body) => call('POST', '/entries', body),
   async createCustomer(body) {
     try {
       return await call('POST', '/customers', body)

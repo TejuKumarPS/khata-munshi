@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import table from '../../../eval/test_C.csv?raw'
+import { silenceDetector } from '../audio'
 import { createMockBackend } from '../mock'
-import { readAmount, readChoice, readSentence } from './read'
+import { latin } from './names'
+import { readAmount, readChoice, readSentence, readYesNo } from './read'
 
 const shop = createMockBackend({ pace: 0 })
 const read = async (text: string) => {
@@ -75,4 +77,94 @@ describe('which one', () => {
   it.each([['dairy wala', 'c001'], ['B block', 'c002'], ['pehle wala', 'c001'], ['the second one', 'c002']])(
     '%s', (text, id) => expect(readChoice(text, two)).toEqual({ status: 'chosen', customer_id: id }))
   it('asks again when neither fits', () => expect(readChoice('wala', two)).toEqual({ status: 'unclear' }))
+})
+
+describe('two entries in one sentence', () => {
+  const two = async (text: string) => {
+    const { customers } = await shop.getLedger()
+    const r = await readSentence(text, customers, async () => [])
+    if (!('more' in r) || !r.more) return r.status
+    const who = r.status === 'needs_new_customer' ? r.new_customer_name : r.status === 'ready' ? r.customer.name : 'which'
+    return [who, 'action' in r && r.action, r.amount, ...r.more.flatMap((m) => [m.customer?.name ?? '', m.action, m.amount])]
+  }
+  it.each<[string, unknown]>([
+    ['Kiran ne 100 ka saamaan liya aur 50 diye', ['Kiran', 'credit', 100, '', 'payment', 50]],
+    ['किरण ने 100 का सामान लिया और 50 दिए', ['Kiran', 'credit', 100, '', 'payment', 50]],
+    ['Sunita took 100 and paid back 50', ['Sunita', 'credit', 100, '', 'payment', 50]],
+    ['Sunita took 100 and gave 50', ['Sunita', 'credit', 100, '', 'payment', 50]],
+    ['Ramesh took 100 and paid 50', ['which', 'credit', 100, '', 'payment', 50]],
+    ['Sunita took 100 and Aslam paid 50', ['Sunita', 'credit', 100, 'Aslam', 'payment', 50]],
+    ['Sunita took 100 and Meena paid 50', 'unclear'],
+    ['Sunita took 100 and 50', 'unclear'],
+    ['Sunita took dal and paid 50', 'unclear'],
+    ['Sunita took 100 and how much does Aslam owe', 'unclear'],
+  ])('%s', async (text, want) => expect(await two(text)).toEqual(want))
+
+  it('works out the balance after both', async () => {
+    const { customers } = await shop.getLedger()
+    const r = await readSentence('Sunita took 100 and paid back 50', customers, async () => [])
+    expect(r.status === 'ready' && r.balance_after).toBe(350)
+  })
+})
+
+describe('names in Hindi letters', () => {
+  it.each([['किरण', 'Kiran'], ['रमेश', 'Ramesh'], ['विक्रम', 'Vikram'], ['राम शर्मा', 'Ram Sharma'], ['Kiran', 'Kiran'], ['McDonald', 'McDonald']])(
+    '%s is %s', (hindi, english) => expect(latin(hindi)).toBe(english))
+  it('are saved in English letters', async () =>
+    expect(await read('अभिषेक ने 990 का तेल लिया')).toEqual(['needs_new_customer', 'credit', 'Abhishek', 990]))
+})
+
+describe('yes or no', () => {
+  it.each([
+    'Yes', 'yes, save it', 'haan', 'हाँ', 'haan kar do', 'theek hai', 'ok', 'save it', 'likh do', 'कर दो',
+  ])('%s is yes', (text) => expect(readYesNo(text, 'credit').status).toBe('yes'))
+  it.each(['No', 'nahi', 'नहीं', "don't save it", 'cancel', 'mat karo', 'galat hai'])(
+    '%s is no', (text) => expect(readYesNo(text, 'credit').status).toBe('no'))
+  it.each(['', 'yes no', 'How', 'do you know what Ramesh said about yes', 'nahi nahi theek hai'])(
+    'asks about "%s"', (text) => expect(readYesNo(text, 'credit').status).toBe('unclear'))
+  it('knows that "remove it" is a yes to removing', () => {
+    expect(readYesNo('hata do', 'cancel_last').status).toBe('yes')
+    expect(readYesNo('cancel it', 'cancel_last').status).toBe('yes')
+    expect(readYesNo('no', 'cancel_last').status).toBe('no')
+  })
+})
+
+describe('which one, misheard', () => {
+  const two = [
+    { id: 'c001', name: 'Ramesh', description: 'dairy wala', description_hi: 'डेयरी वाला' },
+    { id: 'c002', name: 'Ramesh', description: 'bhaiya, B-block', description_hi: 'भैया, बी-ब्लॉक' },
+  ]
+  it.each([['Deri Bala', 'c001'], ['डेयरी वाला', 'c001'], ['डेरी वाले', 'c001'], ['bhaiyya', 'c002'], ['भैया', 'c002'], ['B blok', 'c002'], ['दूसरा वाला', 'c002'], ['Deep lock', 'c002']])(
+    '%s', (text, id) => expect(readChoice(text, two)).toEqual({ status: 'chosen', customer_id: id }))
+  it.each(['How', 'Ramesh'])('asks about "%s"', (text) => expect(readChoice(text, two).status).toBe('unclear'))
+})
+
+describe('noticing the end of a sentence', () => {
+  /** [loudness, milliseconds] pairs, and when it stops, if it does. */
+  const stopsAt = (...parts: [number, number][]) => {
+    const ear = silenceDetector(1200)
+    let t = 0
+    for (const [level, ms] of parts) {
+      for (let i = 0; i < ms; i += 60) {
+        t += 60
+        if (ear.hear(level)) return t
+      }
+    }
+    return null
+  }
+  it('waits for speech, then for a silence', () => {
+    expect(stopsAt([0.001, 4000])).toBeNull()
+    expect(stopsAt([0.001, 600], [0.1, 1200], [0.001, 3000])).toBe(3000)
+  })
+  it('lets a short pause pass', () =>
+    expect(stopsAt([0.1, 900], [0.001, 900], [0.1, 900], [0.001, 1200])).toBe(3900))
+  it('works in a noisy shop', () => expect(stopsAt([0.03, 600], [0.2, 1200], [0.03, 3000])).toBe(3000))
+  it('takes no notice of a knock', () => expect(stopsAt([0.001, 300], [0.3, 60], [0.001, 4000])).toBeNull())
+  it('does not call a dead meter silence', () => {
+    const ear = silenceDetector(1200)
+    ear.hear(0)
+    expect(ear.spoke()).toBe(true)
+    ear.hear(0.001)
+    expect(ear.spoke()).toBe(false)
+  })
 })

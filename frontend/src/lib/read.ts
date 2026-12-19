@@ -4,10 +4,11 @@
  * and it is also what sample mode uses. When a sentence can be read two ways it says "unclear":
  * asking again is better than writing the wrong amount.
  */
+import { latin } from './names'
 import { takePhone } from './phone'
-import { newCustomer, owes, readback, spokenAs, unclear as sorry, whichOne } from './sentences'
+import { newCustomer, owes, readback, readbackAll, spokenAs, unclear as sorry, whichOne } from './sentences'
 import type {
-  Action, Candidate, ChooseResponse, CustomerRef, Entry, InterpretResponse, LedgerCustomer,
+  Action, Candidate, ChooseResponse, CustomerRef, Entry, ExtraEntry, InterpretResponse, LedgerCustomer, YesNoResponse,
 } from './types'
 
 /** Ignores case, accents, and the dots Hindi spelling often leaves out. */
@@ -178,7 +179,8 @@ const narrow = <T extends { description: string }>(people: T[], w: string[]): T[
 }
 
 function findPeople(customers: LedgerCustomer[], w: string[]): LedgerCustomer[] {
-  const said = customers.map((c) => Math.max(saidOf(c.name, w), saidOf(c.name_hi, w)))
+  const english = w.map((x) => fold(latin(x)))
+  const said = customers.map((c) => Math.max(saidOf(c.name, w), saidOf(c.name_hi, w), saidOf(c.name, english)))
   const most = Math.max(0, ...said)
   const named = customers.filter((_, i) => said[i] === most).sort((a, b) => a.customer_id.localeCompare(b.customer_id))
   return most ? narrow(named, w) : []
@@ -252,8 +254,8 @@ function newPerson(w: string[]): { name: string; about: string | null } | null {
   let name = nameAt(0)
   if (!name.length && giver >= 0) name = nameAt(w.lastIndexOf('to') >= 0 ? w.lastIndexOf('to') + 1 : giver + 1)
   if (!name.length || name.some((x) => NOBODY.has(x) || x.length < 2)) return null
-  const neat = (some: string[]) => some.map((x) => x.charAt(0).toUpperCase() + x.slice(1)).join(' ')
-  if (name.slice(1).some((x) => PLACE.has(x))) return { name: neat(name.slice(0, 1)), about: name.slice(1).join(' ') }
+  const neat = (some: string[]) => some.map((x) => latin(x.charAt(0).toUpperCase() + x.slice(1))).join(' ')
+  if (name.slice(1).some((x) => PLACE.has(x))) return { name: neat(name.slice(0, 1)), about: latin(name.slice(1).join(' ')).toLowerCase() }
   return { name: neat(name.slice(0, 3)), about: null }
 }
 
@@ -269,14 +271,9 @@ function noteIn(text: string): string {
 
 const signed = (type: string, amount: number) => (type === 'payment' ? -amount : amount)
 
-/**
- * @param entriesOf only asked for when the sentence corrects or cancels an entry
- */
-export async function readSentence(
-  transcript: string,
-  customers: LedgerCustomer[],
-  entriesOf: (customerId: string) => Promise<Entry[]>,
-): Promise<InterpretResponse> {
+type EntriesOf = (customerId: string) => Promise<Entry[]>
+
+async function readOne(transcript: string, customers: LedgerCustomer[], entriesOf: EntriesOf): Promise<InterpretResponse> {
   const unclear: InterpretResponse = { status: 'unclear', readback_text: sorry, transcript }
   const { phone, rest } = takePhone(transcript)
   const w = words(rest)
@@ -299,7 +296,7 @@ export async function readSentence(
     return {
       status: 'needs_new_customer', action, new_customer_name: person.name, amount, note, transcript,
       new_customer_description: person.about, new_customer_phone: phone,
-      readback_text: newCustomer(person.name, action, amount),
+      readback_text: newCustomer(person.name, [{ action, amount }]),
     }
   }
 
@@ -347,17 +344,110 @@ export async function readSentence(
   }
 }
 
+/** "Kiran took 100 and paid back 50", or "Sunita took 100 and Aslam paid 50". Null if it is not that plain. */
+async function readTwo(
+  transcript: string, customers: LedgerCustomer[], entriesOf: EntriesOf,
+): Promise<InterpretResponse | null> {
+  const halves = transcript.split(/\s*[,;]\s*|\s+(?:aur|and|phir|then|और|फिर)\s+/i).filter((x) => x.trim())
+  const [left = '', right = ''] = halves
+  if (halves.length !== 2 || readAmount(left) === null) return null
+  const first = await readOne(left, customers, entriesOf)
+  if (first.status === 'unclear' || first.status === 'answer') return null
+  const { action, amount, note } = first
+  if ((action !== 'credit' && action !== 'payment') || amount === null) return null
+
+  const w = words(right)
+  if (findPeople(customers, w).length) {
+    const second = await readOne(right, customers, entriesOf)
+    if (first.status !== 'ready' || second.status !== 'ready' || first.customer.id === second.customer.id) return null
+    if ((second.action !== 'credit' && second.action !== 'payment') || second.amount === null) return null
+    const more: ExtraEntry[] = [{
+      action: second.action, amount: second.amount, note: second.note, customer: second.customer,
+      balance_after: second.balance_after,
+    }]
+    const lines = [first, second].map((r) => (
+      { action: r.action, amount: r.amount ?? 0, note: r.note, customer: spokenAs(r.customer, customers) }
+    ))
+    return { ...first, transcript, more, readback_text: readbackAll(lines) }
+  }
+  // "and Meena paid 50" is about someone else, even if Meena is not in the khata yet.
+  const paid = amountIn(w, false)
+  if (newPerson(w) || paid === null) return null
+  const name = first.status === 'ready' ? first.customer.name
+    : first.status === 'needs_choice' ? (first.candidates[0]?.name ?? '') : first.new_customer_name
+  const what = actionIn([...words(name).slice(0, 1), ...w], [
+    { customer_id: '', name, name_hi: '', description: '', description_hi: '' } as LedgerCustomer,
+  ])
+  if (what !== 'credit' && what !== 'payment') return null
+  const more: ExtraEntry[] = [{ action: what, amount: paid, note: '' }]
+  const after = <T extends { balance_after?: number | null }>(x: T): T =>
+    ({ ...x, balance_after: x.balance_after == null ? null : x.balance_after + signed(what, paid) })
+  const say = (customer: CustomerRef) =>
+    readbackAll([{ action, amount, note }, ...more].map((line) => ({ ...line, customer: spokenAs(customer, customers) })))
+  if (first.status === 'ready') return { ...after(first), transcript, more, readback_text: say(first.customer) }
+  if (first.status === 'needs_choice') {
+    return { ...first, transcript, more, candidates: first.candidates.map((c) => ({ ...after(c), confirm_text: say(c) })) }
+  }
+  return { ...first, transcript, more }
+}
+
+/**
+ * @param entriesOf only asked for when the sentence corrects or cancels an entry
+ */
+export async function readSentence(
+  transcript: string, customers: LedgerCustomer[], entriesOf: EntriesOf,
+): Promise<InterpretResponse> {
+  const one = await readOne(transcript, customers, entriesOf)
+  return one.status === 'unclear' ? ((await readTwo(transcript, customers, entriesOf)) ?? one) : one
+}
+
+// ---------------------------------------------------------------- short answers
+
 const PLACES = [
   list('first pehla pehle pehli पहला पहले पहली'),
   list('second doosra dusra doosre dusre doosri dusri दूसरा दूसरे दूसरी'),
   list('third teesra tisra teesre teesri तीसरा तीसरे तीसरी'),
 ]
 
+/** How a word sounds, roughly, so "deri bala" is close to "dairy wala". */
+const sound = (word: string) =>
+  fold(latin(word)).replace(/a[iy]|ae/g, 'e').replace(/ee|y/g, 'i').replace(/oo/g, 'u').replace(/ph/g, 'f')
+    .replace(/[wb]/g, 'v').replace(/([kgcjtdpb])h/g, '$1').replace(/(.)\1/g, '$1')
+
+const oneApart = (a: string, b: string): boolean => {
+  if (a === b) return true
+  if (Math.min(a.length, b.length) < 4 || Math.abs(a.length - b.length) > 1) return false
+  let i = 0
+  while (a[i] === b[i]) i++
+  return a.slice(i + 1) === b.slice(i + 1) || a.slice(i) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i)
+}
+
 /** The answer to "Which Ramesh?": a word from the description, or first, second, third. */
-export function readChoice(transcript: string, candidates: CustomerRef[]): ChooseResponse {
-  const w = words(transcript)
+export function readChoice(
+  transcript: string, candidates: (CustomerRef & { description_hi?: string })[],
+): ChooseResponse {
+  const said = words(transcript)
+  const known = candidates.flatMap(about)
+  const w = said.map((x) => (known.includes(x) ? x : known.find((k) => oneApart(sound(x), sound(k))) ?? x))
   const byWord = narrow(candidates, w)
   const place = PLACES.findIndex((p) => has(w, p))
   const picked = byWord.length === 1 ? byWord[0] : byWord.length === candidates.length ? candidates[place] : undefined
   return picked ? { status: 'chosen', customer_id: picked.id } : { status: 'unclear' }
+}
+
+const YES = list(`haan han ha haa ji haanji theek thik sahi yes ok okay bilkul correct right sure yeah yep yup confirm confirmed
+  हां हा जी ठीक सही बिल्कुल यस ओके`)
+const NO = list('nahi nahin nahii na galat ruko cancel no wrong stop nope incorrect नहीं ना गलत रुको नो')
+const DO_IT = /\b(save|(kar|likh|save|add) (do|dijiye|lo|it)|kardo|likhdo|kar dena)\b|(कर|लिख) (दो|लो|दीजिए)|सेव/
+
+/** Yes or no to "Shall I save it?". Unclear when it is not short and plain: a wrong yes would be saved. */
+export function readYesNo(text: string, action: Action): YesNoResponse {
+  const w = words(text)
+  if (!w.length || w.length > 6) return { status: 'unclear' }
+  // "Remove the last entry?" "Cancel it." means yes.
+  const cancelling = action === 'cancel_last' && has(w, CANCEL)
+  const no = w.some((x) => (NO.has(x) || NOT.has(x)) && !(cancelling && CANCEL.has(x)))
+  const yes = has(w, YES)
+  if (no) return { status: yes ? 'unclear' : 'no' }
+  return { status: yes || cancelling || DO_IT.test(w.join(' ')) ? 'yes' : 'unclear' }
 }

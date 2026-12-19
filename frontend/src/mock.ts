@@ -158,7 +158,15 @@ export function createMockBackend({ pace = 1, now = Date.now }: MockOptions = {}
     }
   }
 
-  return {
+  const hear = async () => {
+    await delay(700)
+    if (nextHeard) return nextHeard
+    const heard = SCRIPT[line % SCRIPT.length] ?? ''
+    line += 1
+    return heard
+  }
+
+  const backend: Backend = {
     async getUploadUrl(ext) {
       await delay(120)
       return { upload_url: 'mock://upload', s3_key: `audio/sample.${ext}` }
@@ -168,13 +176,8 @@ export function createMockBackend({ pace = 1, now = Date.now }: MockOptions = {}
       await delay(80)
       return { job_name: 'sample-job' }
     },
-    async pollTranscript() {
-      await delay(700)
-      if (nextHeard) return nextHeard
-      const heard = SCRIPT[line % SCRIPT.length] ?? ''
-      line += 1
-      return heard
-    },
+    pollTranscript: hear,
+    whisper: async () => ({ transcript: await hear(), language: 'hindi' }),
     async interpret(transcript) {
       await delay(650)
       const r = await readSentence(transcript, ledger().customers, async (id) => entriesOf(id))
@@ -220,6 +223,12 @@ export function createMockBackend({ pace = 1, now = Date.now }: MockOptions = {}
       }
       nextHeard = null
       return { ok: true, entry_id, balance: balanceOf(person.id) }
+    },
+    async saveEntries({ entries: lines, transcript }) {
+      const saved = []
+      for (const one of lines) saved.push(await backend.saveEntry({ ...one, transcript }))
+      if (!saved[0]) throw new Error('nothing to save')
+      return saved[0]
     },
     async createCustomer({ name, name_hi, description, phone: raw }) {
       await delay(300)
@@ -269,4 +278,5 @@ export function createMockBackend({ pace = 1, now = Date.now }: MockOptions = {}
       return { ok: true }
     },
   }
+  return backend
 }

@@ -49,6 +49,23 @@ export function readback({ action, customer, amount, target, note = '' }: Said):
   }
 }
 
+type Line = Pick<Said, 'action' | 'customer' | 'note'> & { amount: number }
+
+function did({ action, amount, note = '' }: Line, bare: boolean): string {
+  const n = bare ? String(amount) : plain(amount)
+  if (action === 'payment') return `paid back ${n}`
+  return `took ${n}${note && note.split(/\s+/).length <= 3 ? ` of ${note}` : ''}`
+}
+
+/** Several entries from one sentence: "Kiran took 100 rupees of dal and paid back 50." */
+export function readbackAll(lines: Line[]): string {
+  const said = lines.map((line, i) => {
+    const again = i > 0 && who(lines[i - 1]!.customer) === who(line.customer)
+    return again ? did(line, !line.note) : `${who(line.customer)} ${did(line, false)}`
+  })
+  return `Got it. ${said.slice(0, -1).join(', ')} and ${said.at(-1)}. Shall I save it?`
+}
+
 const PLACE = /\b(block|floor|building|flat|gali|road|colony|nagar|ghar|shop|dukaan|dukan)\b/i
 const WALA = /\s+(wala|wali|wale|waala|waali)$/i
 
@@ -68,8 +85,10 @@ export function whichOne(name: string, abouts: string[]): string {
   return said.length ? `Which ${name}: ${said.join(', or ')}?` : `Which ${name}?`
 }
 
-export const newCustomer = (name: string, action: 'credit' | 'payment', amount: number) =>
-  `${name}'s new here. Add them with ${plain(amount)} ${action === 'credit' ? 'on credit' : 'paid back'}?`
+export const newCustomer = (name: string, entries: { action: Action; amount: number }[]) => {
+  const all = entries.map((e) => `${plain(e.amount)} ${e.action === 'credit' ? 'on credit' : 'paid back'}`)
+  return `${name}'s new here. Add them with ${all.join(' and ')}?`
+}
 
 export const askPhone = (name: string) => `${name}'s new here. Want to add their number?`
 
@@ -83,6 +102,8 @@ export const savedNow = (customer: Person, balance: number) =>
   balance > 0 ? `Done. ${who(customer)} owes ${plain(balance)} now.`
   : balance < 0 ? `Done. ${who(customer)} has paid ${plain(-balance)} in advance.`
   : `Done. ${settled(customer)}`
+
+export const allSaved = 'Done. All saved.'
 
 const settled = (c: Person) => (c.description ? `${who(c)} is all settled.` : `${c.name}'s all settled.`)
 
