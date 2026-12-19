@@ -3,13 +3,15 @@ import { SHOP } from '../lib/format'
 
 /**
  * Login with an Amazon Cognito user pool, over its public HTTPS API.
- * It switches on when VITE_COGNITO_CLIENT_ID is set. Without it the app opens the sample shop.
+ * It switches on when VITE_COGNITO_CLIENT_ID is set. Without it there is one demo login, checked in the
+ * browser. That login protects nothing: it only lets people try the app.
  * The app client needs ALLOW_USER_PASSWORD_AUTH and ALLOW_REFRESH_TOKEN_AUTH, and no secret.
  */
 const CLIENT = import.meta.env.VITE_COGNITO_CLIENT_ID ?? ''
 const REGION = import.meta.env.VITE_COGNITO_REGION ?? 'ap-south-1'
 const API = (import.meta.env.VITE_API_BASE ?? '').replace(/\/$/, '')
 export const ACCOUNTS_ON = CLIENT !== ''
+export const DEMO = { id: 'demo', password: 'demo123' } as const
 
 interface Session {
   idToken: string
@@ -23,11 +25,10 @@ interface Tokens {
   AuthenticationResult?: { IdToken: string; RefreshToken?: string; ExpiresIn: number }
 }
 
-const KEY = 'khata-session'
+const KEY = ACCOUNTS_ON ? 'khata-session' : 'khata-demo'
 const listeners = new Set<() => void>()
 
 function restore(): Session | null {
-  if (!ACCOUNTS_ON) return null
   try {
     return JSON.parse(localStorage.getItem(KEY) ?? 'null') as Session | null
   } catch {
@@ -124,6 +125,12 @@ const nameOf = (shop: { name?: string; shop_name?: string } | null) => shop?.sho
 
 /** Signs in and looks up the shop. Returns false when this account has no shop yet. */
 export async function signIn(email: string, password: string): Promise<boolean> {
+  if (!ACCOUNTS_ON) {
+    const id = email.trim().toLowerCase()
+    if (id !== DEMO.id || password !== DEMO.password) throw new AccountError('wrong', 'That ID and password do not match.')
+    keep({ idToken: '', refreshToken: '', expires: 0, email: DEMO.id, shopName: SHOP })
+    return true
+  }
   const { AuthenticationResult: r } = await cognito<Tokens>('InitiateAuth', {
     AuthFlow: 'USER_PASSWORD_AUTH',
     AuthParameters: { USERNAME: email, PASSWORD: password },
@@ -164,7 +171,7 @@ export async function idToken(): Promise<string> {
 
 export const signOut = () => keep(null)
 /** Where someone opening the app should be sent first, if anywhere. */
-export const gate = () => (!ACCOUNTS_ON ? null : !session ? '/login' : !session.shopName ? '/setup' : null)
+export const gate = () => (!session ? '/login' : !session.shopName ? '/setup' : null)
 
 const subscribe = (l: () => void) => {
   listeners.add(l)

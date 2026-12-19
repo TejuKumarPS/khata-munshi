@@ -22,3 +22,5 @@
 .choices label:has(:checked) { border-color: var(--brand-red); box-shadow: inset 0 0 0 1px var(--brand-red); background: rgba(163, 22, 31, 0.04); }
 .choices input { accent-color: var(--brand-red); width: 20px; height: 20px; margin: 0; flex: none; }
 .choices strong { display: block; font-size: 15px; font-weight: 600; color: var(--ink); }
+.demo-note { margin-top: 16px; padding: 12px 14px; border-radius: var(--r-card); background: rgba(163, 22, 31, 0.06); font-size: 14px; color: var(--ink-2); text-align: center; }
+.demo-note strong { color: var(--ink); }

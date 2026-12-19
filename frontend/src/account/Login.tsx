@@ -1,8 +1,8 @@
 import { EyeIcon, EyeSlashIcon } from '@phosphor-icons/react'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
 import { Frame } from './Frame'
-import { AccountError, ACCOUNTS_ON, confirmEmail, forgotPassword, gate, resendCode, resetPassword, signIn, signUp } from './session'
+import { AccountError, ACCOUNTS_ON, confirmEmail, DEMO, forgotPassword, gate, resendCode, resetPassword, signIn, signUp } from './session'
 
 type Step = 'login' | 'signup' | 'code' | 'forgot' | 'reset'
 
@@ -64,7 +64,7 @@ export function Login() {
   }, [step])
   useEffect(() => {
     // Someone already signed in has no use for this page.
-    if (ACCOUNTS_ON && gate() !== '/login') void go(gate() ?? '/app/speak', { replace: true })
+    if (gate() !== '/login') void go(gate() ?? '/app/speak', { replace: true })
   }, [go])
 
   const to = (next: Step, message = '') => {
@@ -110,22 +110,15 @@ export function Login() {
     }
   }
 
-  if (!ACCOUNTS_ON) {
-    return (
-      <Frame title="Accounts are coming soon" text="For now everyone uses the sample shop. You do not need to log in.">
-        <Link to="/app/speak" className="btn btn-main wide">
-          Open the sample shop
-        </Link>
-      </Frame>
-    )
-  }
-
+  const user = (
+    <Field id="user" label="User ID" autoComplete="username" autoCapitalize="none" spellCheck={false} value={email} onChange={(e) => setEmail(e.target.value)} />
+  )
   const mail = <Field id="email" label="Email" type="email" autoComplete="email" spellCheck={false} value={email} onChange={(e) => setEmail(e.target.value)} />
   const pass = (fresh: boolean) => <Password fresh={fresh} value={password} onChange={setPassword} />
   const fields: Record<Step, ReactNode> = {
     login: (
       <>
-        {mail}
+        {ACCOUNTS_ON ? mail : user}
         {pass(false)}
       </>
     ),
@@ -158,8 +151,13 @@ export function Login() {
           {busy ? t.busy : t.go}
         </button>
       </form>
+      {!ACCOUNTS_ON && (
+        <p className="demo-note">
+          Demo login: ID <strong>{DEMO.id}</strong>, password <strong>{DEMO.password}</strong>
+        </p>
+      )}
       <div className="door-links">
-        {step === 'login' && (
+        {ACCOUNTS_ON && step === 'login' && (
           <>
             <button type="button" onClick={() => to('forgot')}>Forgot password</button>
             <button type="button" onClick={() => to('signup')}>Create an account</button>

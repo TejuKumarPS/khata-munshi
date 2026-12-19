@@ -39,7 +39,7 @@ export function Settings({ open, onClose }: { open: boolean; onClose: () => void
             <Avatar name={shopName} size={44} />
             <p>
               <strong>{shopName}</strong>
-              <span>{email ?? 'Sample shop'}</span>
+              <span>{email ? `Logged in as ${email}` : 'Sample shop'}</span>
             </p>
           </div>
           <ul className="menu">
@@ -59,7 +59,7 @@ export function Settings({ open, onClose }: { open: boolean; onClose: () => void
                   type="button"
                   onClick={() => {
                     signOut()
-                    void go('/')
+                    void go('/login')
                   }}
                 >
                   <SignOutIcon size={20} /> Log out <CaretRightIcon size={16} />
