@@ -20,7 +20,7 @@ All services run serverless in **Asia Pacific (Mumbai), `ap-south-1`**.
 ## Privacy & Security
 
 * **Per-account isolation:** Every customer, entry, reminder, and summary partition key is prefixed with `<shop_id>#`, where `shop_id` comes strictly from the verified Cognito token's `sub` claim (never from the request body).
-* **Open health checks only:** `GET /health` and `GET /voice/health` stay unauthenticated for uptime checks; all data routes require auth (legacy `x-demo-key` is removed at cutover).
+* **Open health checks only:** `GET /health`, `GET /voice/health`, and `OPTIONS` preflight routes stay unauthenticated; every data and voice route enforces Cognito JWT verification at API Gateway (`x-demo-key` and `DEMO_KEY` removed after cutover).
 * **Voice privacy:** Uploaded audio recordings are automatically deleted from S3 after 1 day via lifecycle policy, and reminders open WhatsApp without storing customer phone numbers.
 * **No keys in git:** Only public identifiers (API URL, User Pool ID, App Client ID, Identity Pool ID) are documented; secrets and tokens are excluded from the repository.
 * **Known hackathon shortcuts:** Demo customers are fictional; both Lambdas currently share `khata-lambda-role` (production should use separate least-privilege roles per Lambda).

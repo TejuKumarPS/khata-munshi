@@ -2,7 +2,7 @@
 
 Region for all resources: **`ap-south-1` (Asia Pacific, Mumbai)**
 
-> **Security note:** Never commit `DEMO_KEY`, IAM access keys, or passwords to this file. Share temporary secrets privately with teammates only.
+> **Security note:** Never commit IAM access keys, API keys, or passwords to this file. All protected API routes require a verified Cognito ID token (`Authorization: Bearer <ID token>`).
 
 ## Core Endpoints & IDs (for Team Integration)
 
@@ -46,7 +46,7 @@ All customer/entry/reminder/summary partition keys are prefixed with `<shop_id>#
 
 | Resource | Name / Setting | Region | Purpose |
 | --- | --- | --- | --- |
-| **API Gateway Authorizer** | `khata-cognito` (JWT, issuer `https://cognito-idp.ap-south-1.amazonaws.com/ap-south-1_Hj4MeNtgN`, audience `thgi64a6uku746gmrtkfjifem`) | `ap-south-1` | Verifies Cognito ID tokens before invoking Lambda (attached to `GET /me` and `POST /shop`; catch-all cutover pending with Person C) |
+| **API Gateway Authorizer** | `khata-cognito` (JWT, issuer `https://cognito-idp.ap-south-1.amazonaws.com/ap-south-1_Hj4MeNtgN`, audience `thgi64a6uku746gmrtkfjifem`) | `ap-south-1` | Verifies Cognito ID tokens before invoking Lambda on all routes (`GET /me`, `POST /shop`, `ANY /{proxy+}`, `ANY /voice/{proxy+}`). Open routes: `GET /health`, `GET /voice/health`, `OPTIONS /{proxy+}`, `OPTIONS /voice/{proxy+}`. Legacy `DEMO_KEY` and `x-demo-key` CORS header removed after cutover. |
 | **EventBridge Schedule** | `khata-reminders-daily` (`0 9 * * ? *`, `Asia/Kolkata`) | `ap-south-1` | Invokes `khata-data` with `{"task": "reminders"}` daily at 9:00 AM IST |
 | **EventBridge Schedule** | `khata-summary-daily` (`0 21 * * ? *`, `Asia/Kolkata`) | `ap-south-1` | Invokes `khata-data` with `{"task": "summary"}` daily at 9:00 PM IST |
 | **API Throttling** | `$default` stage: rate `20`, burst `40` | `ap-south-1` | Caps runaway API/Bedrock usage |
