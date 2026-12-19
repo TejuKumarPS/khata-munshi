@@ -74,6 +74,20 @@ export interface NewCustomerResponse {
   more?: ExtraEntry[]
 }
 
+/** Everything is known but the amount. The app asks for it and reads the answer by itself. */
+export interface AmountResponse {
+  status: 'needs_amount'
+  action: EntryType
+  /** Null for a new customer, who then has a `new_customer_name`. */
+  customer: CustomerRef | null
+  new_customer_name?: string | null
+  new_customer_description?: string | null
+  note: string
+  /** The question in English, for the screen. */
+  text: string
+  transcript: string
+}
+
 export interface AnswerResponse {
   status: 'answer'
   customer: CustomerRef
@@ -110,6 +124,7 @@ export type InterpretResponse = Voiced & (
   | ReadyResponse
   | ChoiceResponse
   | NewCustomerResponse
+  | AmountResponse
   | AnswerResponse
   | SayResponse
   | UnclearResponse
@@ -126,7 +141,12 @@ export interface Context {
   history: Turn[]
   /** What the speech recognition heard the sentence in. Empty when it was typed. */
   language: string
+  /** Who "he" or "usne" is. */
+  focus?: string
 }
+
+/** The question being answered. Each has its own words to listen for. */
+export type Expect = 'yes_no' | 'amount' | 'customer_choice' | 'overpay_choice'
 
 export type ChooseResponse = { status: 'chosen'; customer_id: string } | { status: 'unclear' }
 export type YesNoResponse = { status: 'yes' | 'no' | 'unclear' }
@@ -228,8 +248,11 @@ export interface Backend {
   uploadAudio(url: string, blob: Blob): Promise<void>
   startTranscribe(s3Key: string): Promise<{ job_name: string }>
   pollTranscript(job: string): Promise<string>
-  /** @param hint words to expect in the answer to a question */
-  whisper(clip: Blob, ext: string, hint?: string): Promise<{ transcript: string; language: string }>
+  /**
+   * @param expect which question this answers, if it is an answer
+   * @param hint words to expect, when they differ each time
+   */
+  whisper(clip: Blob, ext: string, expect?: Expect, hint?: string): Promise<{ transcript: string; language: string }>
   interpret(transcript: string, context?: Context): Promise<InterpretResponse>
   interpretChoice(transcript: string, candidates: (CustomerRef & { balance?: number })[]): Promise<ChooseResponse>
   interpretYesNo(transcript: string): Promise<YesNoResponse>

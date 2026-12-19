@@ -3,6 +3,9 @@ const DAY = 86_400_000
 
 export const SHOP = 'Sharma General Store'
 
+/** The largest amount one entry can have. The backend has the same limit. */
+export const MAX_AMOUNT = 999_999
+
 export const rupees = (n: number) => `₹${Math.abs(n).toLocaleString('en-IN')}`
 
 const dayKey = new Intl.DateTimeFormat('en-CA', { timeZone: IST })

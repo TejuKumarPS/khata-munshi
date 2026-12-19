@@ -96,13 +96,16 @@ export function micLevel(): number {
   return Math.min(1, Math.sqrt(sum / samples.length) * 4)
 }
 
-const LISTEN_EVERY_MS = 60
+const LISTEN_EVERY_MS = 40
+/** A click or a knock is shorter than this, and a word in a sentence is longer. */
+const WORD_MS = 180
 
 /**
  * Notices when someone has finished talking. Feed it the loudness every LISTEN_EVERY_MS. What counts
  * as talking depends on how noisy the shop is and on how loud the voice has been.
+ * @param wordMs how long a sound has to be to count as talking
  */
-export function silenceDetector(quietMs: number) {
+export function silenceDetector(quietMs: number, wordMs = WORD_MS) {
   let low = 1
   let high = 0
   let talking = 0
@@ -116,8 +119,7 @@ export function silenceDetector(quietMs: number) {
       if (level > Math.max(0.006, low * 2.5, high * 0.15)) {
         talking += LISTEN_EVERY_MS
         quiet = 0
-        // A click or a knock is shorter than a word.
-        if (talking >= 180) spoke = true
+        if (talking >= wordMs) spoke = true
       } else {
         quiet += LISTEN_EVERY_MS
         if (quiet >= 300 && !spoke) talking = 0
@@ -129,8 +131,11 @@ export function silenceDetector(quietMs: number) {
   }
 }
 
-/** @param quietMs stops by itself this long after the last word */
-export async function startRecording(maxMs: number, quietMs: number): Promise<Recording> {
+/**
+ * @param quietMs stops by itself this long after the last word
+ * @param wordMs shorter for a one-word answer: "das" is over in a fifth of a second
+ */
+export async function startRecording(maxMs: number, quietMs: number, wordMs = WORD_MS): Promise<Recording> {
   if (typeof MediaRecorder === 'undefined' || !navigator.mediaDevices) throw new MicError('mic_missing')
   let mic: MediaStream
   audioFor('play-and-record')
@@ -145,7 +150,8 @@ export async function startRecording(maxMs: number, quietMs: number): Promise<Re
 
   const source = context().createMediaStreamSource(mic)
   const node = context().createAnalyser()
-  node.fftSize = 512
+  // Long enough to leave no gap between two looks at the sound.
+  node.fftSize = 2048
   source.connect(node)
   analyser = node
   samples = new Uint8Array(node.fftSize)
@@ -159,7 +165,7 @@ export async function startRecording(maxMs: number, quietMs: number): Promise<Re
   const stop = () => {
     if (rec.state === 'recording') rec.stop()
   }
-  const voice = silenceDetector(quietMs)
+  const voice = silenceDetector(quietMs, wordMs)
   const wave = new Float32Array(node.fftSize)
   const listening = setInterval(() => {
     node.getFloatTimeDomainData(wave)

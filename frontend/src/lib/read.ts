@@ -4,6 +4,7 @@
  * and it is also what sample mode uses. When a sentence can be read two ways it says "unclear":
  * asking again is better than writing the wrong amount.
  */
+import { MAX_AMOUNT } from './format'
 import { latin } from './names'
 import { takePhone } from './phone'
 import { newCustomer, owes, readback, readbackAll, spokenAs, unclear as sorry, whichOne } from './sentences'
@@ -352,7 +353,7 @@ async function readTwo(
   const [left = '', right = ''] = halves
   if (halves.length !== 2 || readAmount(left) === null) return null
   const first = await readOne(left, customers, entriesOf)
-  if (first.status === 'unclear' || first.status === 'answer' || first.status === 'say') return null
+  if (first.status === 'unclear' || first.status === 'answer' || first.status === 'say' || first.status === 'needs_amount') return null
   const { action, amount, note } = first
   if ((action !== 'credit' && action !== 'payment') || amount === null) return null
 
@@ -409,7 +410,7 @@ export async function readSentence(
 export async function checked(
   r: InterpretResponse, transcript: string, own: () => Promise<InterpretResponse>,
 ): Promise<InterpretResponse> {
-  if (r.status === 'answer' || r.status === 'say') return r
+  if (r.status === 'answer' || r.status === 'say' || r.status === 'needs_amount') return r
   // The assistant's amounts have already been checked, by the backend's copy of the same rules.
   if (r.lang && r.status !== 'unclear') return r
   if (r.status === 'unclear') {
@@ -423,7 +424,7 @@ export async function checked(
   if (!fixing && !maybeTwo && (amount === null || amount === r.amount)) return r
   const mine = await own()
   if (maybeTwo && 'more' in mine && mine.more) return mine
-  const sameKind = mine.status === r.status && 'action' in mine && mine.action === r.action
+  const sameKind = mine.status === r.status && 'amount' in mine && mine.action === r.action
   return sameKind && mine.amount !== null && mine.amount !== r.amount ? mine : r
 }
 
@@ -478,9 +479,9 @@ export function readChoice(
   return picked ? { status: 'chosen', customer_id: picked.id } : { status: 'unclear' }
 }
 
-const YES = list(`haan han ha haa ji haanji theek thik sahi yes ok okay bilkul correct right sure yeah yep yup confirm confirmed
+const YES = list(`haan han ha haa ji haanji theek thik sahi yes ok okay bilkul correct right sure yeah yep yup confirm confirmed done
   हां हा जी ठीक सही बिल्कुल यस ओके`)
-const NO = list('nahi nahin nahii na galat ruko cancel no wrong stop nope incorrect नहीं ना गलत रुको नो')
+const NO = list('nahi nahin nahii na mat galat ruko ruk cancel no wrong stop nope incorrect नहीं ना मत गलत रुको नो कैंसल कैंसिल')
 const DO_IT = /\b(save|(kar|likh|save|add) (do|dijiye|lo|it)|kardo|likhdo|kar dena)\b|(कर|लिख) (दो|लो|दीजिए)|सेव/
 
 /** Yes or no to "Shall I save it?". Unclear when it is not short and plain: a wrong yes would be saved. */
@@ -493,4 +494,54 @@ export function readYesNo(text: string, action: Action): YesNoResponse {
   const yes = has(w, YES)
   if (no) return { status: yes ? 'unclear' : 'no' }
   return { status: yes || cancelling || DO_IT.test(w.join(' ')) ? 'yes' : 'unclear' }
+}
+
+/** One-word amounts as speech recognition tends to write them. Only for the answer to "How much?". */
+const SOUNDS_LIKE: Record<string, string> = {
+  end: '10', tan: '10', den: '10', then: '10', dus: '10', does: '10', this: '10', dust: '10', bees: '20', tease: '30', tees: '30',
+  pachas: '50', pachaas: '50', pachhas: '50', so: 'sau', saw: 'sau', sow: 'sau', sho: 'sau',
+}
+const ALL_OF_IT = list('poora poore puri poori pura sab sara saara saare all everything full पूरा पूरे पूरी सब सारा सारे')
+
+/**
+ * The answer to "How much?". "ten", "10 rupees", "das", "dedh sau", and also "10, 1, 0", which is how
+ * a single "ten" is sometimes written down. 'all' is for "poora de diya". Null when it is no amount.
+ */
+export function readAmountAnswer(text: string): number | 'all' | null {
+  let w = words(text)
+  if (!w.length) return null
+  if (w.length <= 3 && !figures(w).length) w = w.map((x) => SOUNDS_LIKE[x] ?? x)
+  // Digits said or written one by one.
+  const joined: string[] = []
+  let run: string[] = []
+  const flush = () => {
+    if (run.length) joined.push(run[0] === '0' ? run.join('').replace(/^0+/, '') : run.join(''))
+    run = []
+  }
+  for (const x of w) {
+    if (/^\d$/.test(x)) run.push(x)
+    else {
+      flush()
+      joined.push(x)
+    }
+  }
+  flush()
+  const said = [...new Set(figures(joined.filter(Boolean)).map((f) => f.value))]
+  if (said.length === 1) return Number.isInteger(said[0]) && said[0]! >= 1 && said[0]! <= MAX_AMOUNT ? said[0]! : null
+  return !said.length && w.length <= 5 && has(w, ALL_OF_IT) ? 'all' : null
+}
+
+const BACK = list('wapas vapas waapas wapis lauta lautaya lautaye back returned return वापस लौटा लौटाए लौटाया')
+const KEEP = list('rakh rakho rakhlo rakhna agli agle baar next later keep kept jama credit रख रखो रखना अगली अगले बार जमा')
+
+/** The answer to "Did you give 50 back?". A plain no is not enough to write the money down, so that is asked. */
+export function readOverpay(text: string): 'yes' | 'back' | 'keep' | 'no' | null {
+  const w = words(text)
+  if (!w.length || w.length > 9) return null
+  const no = w.some((x) => NO.has(x) || NOT.has(x))
+  const back = has(w, BACK)
+  if (has(w, KEEP)) return back && !no ? null : 'keep'
+  if (no) return 'no'
+  if (back) return 'back'
+  return has(w, YES) || DO_IT.test(w.join(' ')) ? 'yes' : null
 }

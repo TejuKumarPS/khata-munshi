@@ -1,7 +1,7 @@
 import { BackspaceIcon } from '@phosphor-icons/react'
 import { animate, motion, useInView, useReducedMotion } from 'motion/react'
 import { useEffect, useRef, type ReactNode } from 'react'
-import { rupees } from '../lib/format'
+import { MAX_AMOUNT, rupees } from '../lib/format'
 import { ease } from '../lib/motion'
 
 export function Money({ value, className = '' }: { value: number; className?: string }) {
@@ -114,7 +114,6 @@ export function RowBones({ rows }: { rows: number }) {
   )
 }
 
-const MAX_AMOUNT = 999_999
 const PAD = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '00', '0', 'del'] as const
 
 /** The amount as a text field (for keyboards) with a number pad under it (for thumbs). */

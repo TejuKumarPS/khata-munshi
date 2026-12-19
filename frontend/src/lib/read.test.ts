@@ -3,7 +3,7 @@ import table from '../../../eval/test_C.csv?raw'
 import { silenceDetector } from '../audio'
 import { createMockBackend } from '../mock'
 import { latin } from './names'
-import { checked, readAmount, readChoice, readSentence, readYesNo } from './read'
+import { checked, readAmount, readChoice, readSentence, readAmountAnswer, readOverpay, readYesNo } from './read'
 
 const shop = createMockBackend({ pace: 0 })
 const read = async (text: string) => {
@@ -11,7 +11,7 @@ const read = async (text: string) => {
   const r = await readSentence(text, customers, async (id) => (await shop.getEntries(id)).entries)
   const who = r.status === 'needs_choice' ? r.candidates.map((c) => c.id).join(';')
     : r.status === 'needs_new_customer' ? r.new_customer_name
-    : 'customer' in r ? r.customer.id : ''
+    : 'customer' in r ? r.customer?.id : ''
   return [r.status, 'action' in r ? r.action : '', who, 'amount' in r ? r.amount : null]
 }
 
@@ -145,8 +145,8 @@ describe('noticing the end of a sentence', () => {
     const ear = silenceDetector(1200)
     let t = 0
     for (const [level, ms] of parts) {
-      for (let i = 0; i < ms; i += 60) {
-        t += 60
+      for (let i = 0; i < ms; i += 40) {
+        t += 40
         if (ear.hear(level)) return t
       }
     }
@@ -157,8 +157,22 @@ describe('noticing the end of a sentence', () => {
     expect(stopsAt([0.001, 600], [0.1, 1200], [0.001, 3000])).toBe(3000)
   })
   it('lets a short pause pass', () =>
-    expect(stopsAt([0.1, 900], [0.001, 900], [0.1, 900], [0.001, 1200])).toBe(3900))
+    expect(stopsAt([0.1, 900], [0.001, 900], [0.1, 900], [0.001, 1200])).toBe(3960))
   it('works in a noisy shop', () => expect(stopsAt([0.03, 600], [0.2, 1200], [0.03, 3000])).toBe(3000))
+  it('hears a one-word answer, and ends it quickly', () => {
+    const ear = silenceDetector(650, 80)
+    let t = 0
+    const until = (level: number, ms: number) => {
+      for (let i = 0; i < ms; i += 40) {
+        t += 40
+        if (ear.hear(level)) return true
+      }
+      return false
+    }
+    expect([until(0.001, 600), until(0.1, 160), until(0.001, 2000)]).toEqual([false, false, true])
+    expect(t).toBeLessThan(1500)
+    expect(ear.spoke()).toBe(true)
+  })
   it('takes no notice of a knock', () => expect(stopsAt([0.001, 300], [0.3, 60], [0.001, 4000])).toBeNull())
   it('does not call a dead meter silence', () => {
     const ear = silenceDetector(1200)
@@ -167,6 +181,23 @@ describe('noticing the end of a sentence', () => {
     ear.hear(0.001)
     expect(ear.spoke()).toBe(false)
   })
+})
+
+describe('the answer to "How much?"', () => {
+  it.each([
+    ['ten', 10], ['Ten.', 10], ['end', 10], ['End.', 10], ['das', 10], ['दस', 10], ['10', 10], ['₹10', 10], ['10 rupees', 10],
+    ['pachas', 50], ['pachaas rupaye', 50], ['पचास', 50], ['dedh sau', 150], ['do sau', 200], ['do so', 200], ['1,200', 1200],
+    ['1, 0', 10], ['10, 1, 0, 10', 10], ['1 5 0', 150], ['two hundred', 200], ['poora de diya', 'all'], ['everything', 'all'],
+    ['', null], ['haan', null], ['ten or twenty', null], ['Ramesh', null], ['0', null],
+  ])('%s', (text, want) => expect(readAmountAnswer(text)).toBe(want))
+})
+
+describe('the answer to "Did you give 50 back?"', () => {
+  it.each([
+    ['haan', 'yes'], ['yes', 'yes'], ['wapas de diye', 'back'], ['haan wapas diye', 'back'], ['gave it back', 'back'], ['वापस दे दिए', 'back'],
+    ['rakh lo', 'keep'], ['agli baar', 'keep'], ['next time', 'keep'], ['nahi, agli baar ke liye rakh lo', 'keep'], ['अगली बार', 'keep'],
+    ['nahi', 'no'], ['no', 'no'], ['nahi wapas nahi diye', 'no'], ['Ramesh', null], ['', null],
+  ])('%s', (text, want) => expect(readOverpay(text)).toBe(want))
 })
 
 describe('checking the AI', () => {

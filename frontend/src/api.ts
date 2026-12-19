@@ -98,8 +98,10 @@ const http: Backend = {
     }
     throw new ApiError('timeout', 'transcription timed out')
   },
-  whisper: async (clip, ext, hint) =>
-    call('POST', '/voice/whisper', { audio: await base64(clip), ext, ...(hint ? { hint } : {}) }, WHISPER_MS),
+  whisper: async (clip, ext, expect, hint) =>
+    call('POST', '/voice/whisper', {
+      audio: await base64(clip), ext, ...(expect ? { expect } : {}), ...(hint ? { hint } : {}),
+    }, WHISPER_MS),
   // The app's own rules step in when the AI fails, and check the amount it heard. Nothing is saved before the shopkeeper says yes.
   async interpret(transcript, context) {
     const own = async () => {
@@ -114,6 +116,7 @@ const http: Backend = {
           customer_ids: context.customers.map((c) => c.customer_id),
           customers: context.customers.map((c) => ({ id: c.customer_id, balance: c.balance })),
           history: context.history, language: context.language,
+          ...(context.focus ? { focus: context.focus } : {}),
         } : {}),
       })
     } catch (cause) {
