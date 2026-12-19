@@ -1,4 +1,4 @@
-"""Demo shop seed data and reset logic for Sharma General Store."""
+"""Demo shop seed data and per-shop reset logic for Sharma General Store."""
 
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -7,7 +7,6 @@ from typing import Any, Dict, List, Tuple
 from shared import db
 
 # (customer_id, name, name_hi, description, description_hi, target_balance, last_days_ago, entries)
-# Each entry tuple: (days_ago, type, amount, note, transcript)
 SEED_CUSTOMERS: List[Tuple[str, str, str, str, str, int, int, List[Tuple[int, str, int, str, str]]]] = [
     (
         "c001", "Ramesh", "रमेश", "dairy wala", "डेयरी वाला", 450, 9,
@@ -98,38 +97,24 @@ SEED_CUSTOMERS: List[Tuple[str, str, str, str, str, int, int, List[Tuple[int, st
 ]
 
 
-def _clear_table(table_name: str, key_names: List[str]) -> None:
-    tbl = db.table(table_name)
-    expr_names = {f"#k{i}": k for i, k in enumerate(key_names)}
-    proj = ",".join(expr_names.keys())
-    items = db._scan_all(tbl, ProjectionExpression=proj, ExpressionAttributeNames=expr_names)
-    if not items:
-        return
-    with tbl.batch_writer() as batch:
-        for item in items:
-            batch.delete_item(Key={k: item[k] for k in key_names})
+def reset(load_sample: bool = True) -> Dict[str, Any]:
+    """Clear only the active shop's data and optionally seed the 12 sample customers."""
+    db.clear_shop()
+    if not db.get_shop():
+        db.put_shop("Sharma General Store")
+    if not load_sample:
+        return {"customers": 0, "entries": 0}
 
-
-def seed_all() -> Dict[str, Any]:
-    """Clear all four DynamoDB tables and insert the 12 demo shop customers and entries."""
     now = datetime.now(timezone.utc)
-
-    _clear_table(db.CUSTOMERS_TABLE, ["customer_id"])
-    _clear_table(db.ENTRIES_TABLE, ["customer_id", "ts"])
-    _clear_table(db.REMINDERS_TABLE, ["customer_id"])
-    _clear_table(db.SUMMARIES_TABLE, ["date"])
-
-    cust_tbl = db.table(db.CUSTOMERS_TABLE)
-    entry_tbl = db.table(db.ENTRIES_TABLE)
-
     created_at = (now - timedelta(days=35)).isoformat(timespec="milliseconds").replace("+00:00", "Z")
     total_entries = 0
 
-    with cust_tbl.batch_writer() as c_batch:
+    with db.customers_t.batch_writer() as c_batch:
         for cid, name, name_hi, desc, desc_hi, _, _, _ in SEED_CUSTOMERS:
             c_batch.put_item(
                 Item={
-                    "customer_id": cid,
+                    "customer_id": db.key(cid),
+                    "shop_id": db.sid(),
                     "name": name,
                     "name_hi": name_hi,
                     "description": desc,
@@ -138,15 +123,15 @@ def seed_all() -> Dict[str, Any]:
                 }
             )
 
-    with entry_tbl.batch_writer() as e_batch:
+    with db.entries_t.batch_writer() as e_batch:
         for cid, _, _, _, _, _, _, entries in SEED_CUSTOMERS:
             for idx, (days_ago, kind, amount, note, transcript) in enumerate(entries):
-                # Subtract 5 extra minutes so days_since_last_entry never drops by 1 due to sub-second drift
                 dt = now - timedelta(days=days_ago, minutes=5, seconds=idx)
                 ts = dt.isoformat(timespec="milliseconds").replace("+00:00", "Z")
                 e_batch.put_item(
                     Item={
-                        "customer_id": cid,
+                        "customer_id": db.key(cid),
+                        "shop_id": db.sid(),
                         "ts": ts,
                         "entry_id": str(uuid.uuid4()),
                         "type": kind,
@@ -162,3 +147,8 @@ def seed_all() -> Dict[str, Any]:
                 total_entries += 1
 
     return {"customers": len(SEED_CUSTOMERS), "entries": total_entries}
+
+
+def seed_all() -> Dict[str, Any]:
+    """Alias for reset(True)."""
+    return reset(True)

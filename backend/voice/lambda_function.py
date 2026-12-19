@@ -1,4 +1,4 @@
-"""Minimal health stub for khata-voice until Person A deploys the full voice service."""
+"""Health stub for khata-voice compatible with the shared.http login interface."""
 
 from typing import Any, Dict
 
@@ -6,12 +6,14 @@ from shared import http
 
 
 def lambda_handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
-    """Validate x-demo-key and answer /voice/health."""
-    auth_err = http.require_demo_key(event)
-    if auth_err is not None:
-        return auth_err
+    """Allow open /voice/health; require auth on all other voice routes."""
+    if not http.authorized(event):
+        return http.err("unauthorized", 401)
 
-    method, path = http.get_method_and_path(event)
-    if method == "GET" and path == "/voice/health":
-        return http.ok({"service": "khata-voice"})
-    return http.err(404, f"Not found: {method} {path}")
+    try:
+        method, path, _, _ = http.parse(event)
+        if method == "GET" and path == "/voice/health":
+            return http.resp({"service": "khata-voice"})
+        return http.err(f"not found: {method} {path}", 404)
+    except ValueError as exc:
+        return http.err(str(exc), 400)

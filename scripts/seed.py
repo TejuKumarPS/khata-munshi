@@ -1,4 +1,4 @@
-"""CLI script to reset and seed the four Khata Munshi DynamoDB tables."""
+"""CLI script to reset and seed the 'demo' shop in DynamoDB."""
 
 import os
 import sys
@@ -6,9 +6,11 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "backend"))
 
-from shared.seed_data import seed_all  # noqa: E402
+from shared import db  # noqa: E402
+from shared.seed_data import reset  # noqa: E402
 
 
 if __name__ == "__main__":
-    result = seed_all()
-    print(f"Seeded {result['customers']} customers and {result['entries']} entries.")
+    db.set_shop(os.environ.get("SHOP_ID", "demo"))
+    result = reset(True)
+    print(f"Seeded shop '{db.sid()}': {result['customers']} customers and {result['entries']} entries.")
