@@ -56,3 +56,5 @@ done
 * **Warm ledger read (`GET /ledger`):** `90 ms` (`225 ms` on first call), well under the `500 ms` target.
 * **30-way parallel burst test:** `26/30` returned `200`; `4` returned `503 Service Unavailable` under the new AWS account's burst/concurrency limit.
 * **Cost:** Serverless pay-per-use with a `10 USD` monthly AWS Budget alert. Cost Explorer net spend for **Dec 1–19, 2026** (estimated): **`$0.00 USD`** across all services (Free Tier / credits applied).
+
+**Which voice was used:** every `/speak` writes one line in the log of `khata-data`, for example `{"at": "speak", "engine": "neural", "region": "ap-south-1", "lang": "hi-IN", "ms": 310, "why": "..."}`. `why` is the reason the generative voice was not used. To compare the two voices by ear, run `python eval/voice_samples/make.py` in CloudShell.

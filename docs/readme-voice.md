@@ -28,3 +28,7 @@ Groq allows 10 requests a minute and 100 a day for each model. One spoken entry 
 | `FAST_MODEL` | Small model for answers. Default `openai/gpt-oss-20b` |
 | `WHISPER_MODEL` | Default `whisper-large-v3`. Also `whisper-large-v3-turbo` |
 | `LANGUAGE_MODE` | Keep `multi`, for the slower Transcribe path |
+
+**Short answers:** When the app asks something, the mic stops 0.65 s after the answer, or after 4 s. The clip goes to `whisper-large-v3-turbo` with the words to expect, and the app reads yes, no, amounts and "the dairy one" in code (`frontend/src/lib/read.ts`). After two answers it could not read, it points at the buttons.
+
+**Second look:** `guard.problem` compares each proposal with the sentence: the amount was said, the named customer is the one used, and "took" or "gave" fits. If not, the model gets one chance to correct it, with the reason. If it still does not fit, the app asks a short question. "Cancel what I just said" never goes to the AI, because the last turn is known.

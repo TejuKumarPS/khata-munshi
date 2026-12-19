@@ -1,0 +1,15 @@
+{"file": "yes_ravi.wav", "expect": "yes_no", "said": "yes"}
+{"file": "yes_heera.wav", "expect": "yes_no", "said": "yes"}
+{"file": "haan_ravi.wav", "expect": "yes_no", "said": "haan"}
+{"file": "haan_heera.wav", "expect": "yes_no", "said": "haan"}
+{"file": "nahi_ravi.wav", "expect": "yes_no", "said": "nahi"}
+{"file": "nahi_heera.wav", "expect": "yes_no", "said": "nahi"}
+{"file": "ten_ravi.wav", "expect": "amount", "said": "ten"}
+{"file": "ten_heera.wav", "expect": "amount", "said": "ten"}
+{"file": "das_ravi.wav", "expect": "amount", "said": "das"}
+{"file": "das_heera.wav", "expect": "amount", "said": "das"}
+{"file": "pachas_ravi.wav", "expect": "amount", "said": "pachas"}
+{"file": "pachas_heera.wav", "expect": "amount", "said": "pachas"}
+{"file": "noise_knock.wav", "expect": "yes_no", "said": ""}
+{"file": "noise_cough.wav", "expect": "yes_no", "said": ""}
+{"file": "noise_hum.wav", "expect": "yes_no", "said": ""}

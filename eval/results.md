@@ -132,3 +132,30 @@ The big Groq model had used up its 100 requests of the day, so these were answer
 | 10 synthetic clips, sound to answer | 8 of 10 | 1.7 s | 2.7 s | Two new customers were asked about instead of proposed. Instructions changed since |
 
 The instructions were improved between these runs, and the sets were not all run again. The big model answered every 3rd sentence of agent.jsonl later that day: 8 of 10, median 0.6 s, worst 0.8 s. It gave one right balance as a sentence instead of a balance card, and left out "Surf Excel" for a new customer. The small model got 7 of 10 of the new sentences, mostly because it wrote broken tool calls.
+
+## Short answers and the checks after the phone test, Dec 20
+
+No full scoring run this time, to stay inside the free limit. These are single checks, not scores.
+
+One-word clips made with the Windows voices Ravi and Heera (Indian English, not real recordings). Six words, voice Ravi:
+
+| Whisper model | yes | haan | nahi | ten | das | pachas | Time |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| whisper-large-v3, with the word hints | Yess | Håhn | Nahi | Ten | Thust | Poochaas | 0.5 s |
+| whisper-large-v3-turbo, with the word hints | Yes | Haan | Nahi | Ten | Vast | Puchas | 0.4 s |
+| turbo, with Hindi expected (used now) | Yes | Haan | Nahi | 10 | Vast | Puchas | 0.4 s |
+
+The app reads "Puchas" as 50, and "Vast" as 10 when it asked for an amount, which is always shown and read back before saving. A knock and a hum came back as "haan, nahi", the last words of the hint. Those are now thrown away, so a noise is never a yes.
+
+In the app, from the moment the mic stopped (it stops 0.65 s after an answer and 1.2 s after a sentence):
+
+| Step | Before | Now | Tries |
+| --- | --- | --- | --- |
+| Sentence, words to card, Groq 120b | 0.6 s median, 0.8 s worst | 0.7 s median, 1.2 s worst | 12 |
+| Sentence, when Groq was used up (Gemini, then the small Groq model) | 1.1 s median, 3.2 s worst | 1.5 s, 2.3 s and 2.2 s | 3 |
+| Yes or no, and the overpay question | not measured | 0.1 to 0.5 s | 7 |
+| Amount | not possible, it looped | 0.5 s | 1 |
+
+Whisper adds 0.4 to 0.5 s to a sentence. It was left out of these sentence times, because their words were given as text.
+
+All nine sentences from the phone test gave the right card. Two needed a fix first: "cancel what I just said" was not understood, and once it was answered with "cancelled" although nothing had been. That sentence is now handled in code, without the AI.

@@ -22,7 +22,7 @@ Owners: **A** is voice and AI (Lambda `khata-voice`), **B** is backend and data 
 | `POST /voice/upload-url` | A | `{"ext": "webm"}` | `{"upload_url", "s3_key"}` |
 | `POST /voice/transcribe` | A | `{"s3_key"}` | `{"job_name"}` |
 | `GET /voice/transcribe?job=NAME` | A | | `{"status", "transcript"}` |
-| `POST /voice/whisper` | A | `{"audio": "<base64>", "ext": "webm", "hint"?}` | `{"transcript", "language", "ms"}`, or 503 when Whisper is busy or has no key. The app then uses its other ways to listen |
+| `POST /voice/whisper` | A | `{"audio": "<base64>", "ext": "webm", "expect"?, "hint"?}` | `{"transcript", "language", "ms"}`, or 503 when Whisper is busy or has no key. The app then uses its other ways to listen |
 | `POST /voice/interpret` | A | see below | see below |
 | `GET /ledger` | B | | `{"customers": [...], "total_due"}` |
 | `GET /entries?customer_id=c001` | B | | `{"entries": [...]}`, newest first |
@@ -71,12 +71,17 @@ The answer always has a `status` and the `transcript`.
 | --- | --- | --- |
 | `ready` | One customer matches | `action`, `customer`, `amount`, `note`, `target_entry`, `balance_after`, `readback_text` |
 | `needs_choice` | Several match | `action`, `amount`, `note`, `question_text`, `candidates` |
+| `needs_amount` | Only the amount is missing | `action`, `note`, `customer` (or null and `new_customer_name`), `text` (the question in English) |
 | `needs_new_customer` | A credit for an unknown name. A payment for one is `unclear` | `action`, `new_customer_name`, `amount`, `note`, `readback_text` |
 | `answer` | A balance question | `customer`, `balance`, `readback_text` |
 | `say` | A short question back, or the answer to a general question. Nothing to save | `text` (English, for the screen), `listen` (true when an answer is expected) |
 | `unclear` | Not understood | `readback_text` |
 
-The assistant also adds `lang` (`en`, `hi` or `hinglish`: the language to answer in), `reply` (what to say aloud, only when it says the same as the card) and `advance` (true when more is paid than is owed, so the app asks first). In `needs_choice`, a candidate can have an own `amount`: "Ramesh paid everything" is another amount for each Ramesh.
+The assistant also adds `lang` (`en`, `hi` or `hinglish`: the language to answer in), `reply` (what to say aloud, only when it says the same as the card) and `overpaid` (true when more is paid than is owed, so the app asks first). In `needs_choice`, a candidate can have an own `amount`: "Ramesh paid everything" is another amount for each Ramesh.
+
+`focus` in the request is the id of the customer the talk is about, so "he" and "usne" are understood. A `ready` answer has `"overpaid": true` when a customer gave more than they owe. The app then asks if the rest was given back or is kept as credit.
+
+`expect` in `/voice/whisper` says which question is being answered: `yes_no`, `amount`, `customer_choice` or `overpay_choice`. Without it the clip is a sentence. For `customer_choice`, `hint` holds the names and descriptions.
 
 `action` is `credit`, `payment`, `change_amount` or `cancel_last`. In `needs_choice` it can also be `query_balance`.
 
@@ -163,7 +168,7 @@ A change or a cancel marks the old entry `voided`. It stays in the list and the 
 | Reminder | `customer_id`, `name`, `balance`, `days_since_last_entry`, `message_hi`, `whatsapp_url` |
 | Summary | `date`, `total_credit`, `total_paid`, `entries_count`, `total_due`, `top_dues`, `text_hi` |
 
-- `balance` is credits minus payments, leaving out voided entries. Below zero means the customer paid in advance.
+- `balance` is credits minus payments, leaving out voided entries. Below zero means the customer has credit.
 - `overdue` is true when the balance is above 0 and the last entry was 7 or more days ago.
 - `whatsapp_url` is `https://wa.me/?text=` plus the encoded message, with no phone number. The app builds its own link, with the number when it has one.
 - `phone` is `+91XXXXXXXXXX`, or null. One number belongs to one customer in a shop. The app shows and edits numbers once ledger customers carry this field, which the backend does not send yet.
