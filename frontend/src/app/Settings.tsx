@@ -1,7 +1,7 @@
 import { ArrowCounterClockwiseIcon, CaretRightIcon, HouseIcon, SignOutIcon } from '@phosphor-icons/react'
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router'
-import { signOut, useAccount } from '../account/session'
+import { Link } from 'react-router'
+import { ACCOUNTS_ON, signOut, useAccount } from '../account/session'
 import { clearNotes } from '../lib/local'
 import { useShop } from '../lib/shop'
 import { Avatar } from '../ui/parts'
@@ -12,7 +12,6 @@ export function Settings({ open, onClose }: { open: boolean; onClose: () => void
   const { resetShop } = useShop()
   const { toast } = useShell()
   const { email, shopName } = useAccount()
-  const go = useNavigate()
   const [step, setStep] = useState<'menu' | 'sure' | 'busy' | 'failed'>('menu')
 
   const close = () => {
@@ -58,8 +57,9 @@ export function Settings({ open, onClose }: { open: boolean; onClose: () => void
                 <button
                   type="button"
                   onClick={() => {
+                    // The next person to log in here may have a different shop.
+                    if (ACCOUNTS_ON) clearNotes()
                     signOut()
-                    void go('/login')
                   }}
                 >
                   <SignOutIcon size={20} /> Log out <CaretRightIcon size={16} />

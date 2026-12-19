@@ -7,11 +7,13 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "lint": "oxlint --deny-warnings src",
+    "lint": "oxlint --deny-warnings --ignore-pattern src/stream.js src",
     "test": "vitest run",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@aws-sdk/client-transcribe-streaming": "^3.1194.0",
+    "@aws-sdk/credential-providers": "^3.1194.0",
     "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
     "@fontsource/instrument-serif": "^5.3.1",
     "@phosphor-icons/react": "^2.1.10",

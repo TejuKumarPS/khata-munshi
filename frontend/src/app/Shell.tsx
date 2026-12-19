@@ -1,7 +1,8 @@
 import { BellSimpleIcon, BookOpenTextIcon, CalendarBlankIcon, CheckCircleIcon, MicrophoneIcon } from '@phosphor-icons/react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { Link, useLocation, useNavigation, useOutlet } from 'react-router'
+import { Link, Navigate, useLocation, useNavigation, useOutlet } from 'react-router'
+import { useAccount } from '../account/session'
 import { ease, spring } from '../lib/motion'
 import { useWide } from '../lib/wide'
 import { ShopProvider } from '../lib/shop'
@@ -119,6 +120,7 @@ export function Shell() {
   const { pathname } = useLocation()
   const outlet = useOutlet()
   const wide = useWide()
+  const { email } = useAccount()
   const [toasts, setToasts] = useState<Toast[]>([])
   const [quiet, setQuiet] = useState(false)
   const next = useRef(0)
@@ -151,6 +153,8 @@ export function Shell() {
     document.title = name ? `${name} | Khata Munshi` : 'Khata Munshi'
   }, [pathname])
 
+  // Logged out here, or the server ended the session.
+  if (email === null) return <Navigate to="/login" replace />
   return (
     <ShopProvider>
       <ShellContext value={value}>
