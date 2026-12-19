@@ -474,6 +474,7 @@ def polly(monkeypatch):
 
         def synthesize_speech(self, **kw):
             calls.append((self.region, kw["Engine"], kw["LanguageCode"]))
+            assert (kw["TextType"] == "ssml") == (kw["Engine"] == "neural")
             if (kw["Engine"], kw["LanguageCode"]) in refuse:
                 raise ClientError({"Error": {"Code": "ValidationException", "Message": "no"}}, "SynthesizeSpeech")
             return {"AudioStream": io.BytesIO(b"mp3")}

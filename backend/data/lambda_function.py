@@ -49,9 +49,9 @@ def to_ssml(text: str, name: str = "") -> str:
     return f'<speak><prosody rate="95%">{said}</prosody></speak>'
 
 
-def _voice(region: str, engine: str, ssml: str, lang: str) -> Dict[str, str]:
+def _voice(region: str, engine: str, said: str, lang: str) -> Dict[str, str]:
     resp = get_polly(region).synthesize_speech(
-        Text=ssml, TextType="ssml", OutputFormat="mp3", VoiceId="Kajal", Engine=engine, LanguageCode=lang,
+        Text=said, TextType="ssml" if said.startswith("<speak>") else "text", OutputFormat="mp3", VoiceId="Kajal", Engine=engine, LanguageCode=lang,
     )
     audio_b64 = base64.b64encode(resp["AudioStream"].read()).decode("ascii")
     return {"audio_base64": audio_b64, "content_type": "audio/mpeg"}
@@ -65,18 +65,18 @@ def speak(text: str, lang: str = "en-IN", name: str = "") -> Dict[str, str]:
     lang = (lang or "en-IN").strip()
     if lang not in ("en-IN", "hi-IN"):
         raise ValueError("lang must be en-IN or hi-IN")
-    ssml = to_ssml(cleaned, name)
     started = time.time()
     if GENERATIVE_REGION and time.time() >= _generative_off.get(lang, 0):
         try:
-            audio = _voice(GENERATIVE_REGION, "generative", ssml, lang)
+            # Plain text: this voice finds its own pace and pauses, and sounds flatter when told how.
+            audio = _voice(GENERATIVE_REGION, "generative", cleaned, lang)
             print(json.dumps({"at": "speak", "engine": "generative", "lang": lang, "ms": round((time.time() - started) * 1000)}))
             return audio
         except (BotoCoreError, ClientError) as e:
             # Leave it alone for a while, so that every reply does not wait for it first.
             _generative_off[lang] = time.time() + GENERATIVE_REST_S
             print(f"generative voice ({lang}) error:", repr(e)[:200])
-    audio = _voice(REGION, "neural", ssml, lang)
+    audio = _voice(REGION, "neural", to_ssml(cleaned, name), lang)
     print(json.dumps({"at": "speak", "engine": "neural", "lang": lang, "ms": round((time.time() - started) * 1000)}))
     return audio
 
