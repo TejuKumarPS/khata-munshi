@@ -12,7 +12,7 @@ Region for all resources: **`ap-south-1` (Asia Pacific, Mumbai)**
 | **Cognito User Pool** | `khata-web` (`ap-south-1_Hj4MeNtgN`) | `ap-south-1` | Email + password login (JWT authorizer on API Gateway) |
 | **Cognito App Client ID** | `thgi64a6uku746gmrtkfjifem` | `ap-south-1` | SPA client ID (no secret, 30-day refresh token) |
 | **Cognito Identity Pool** | `khata-identity-pool` (`ap-south-1:42f027ac-bb73-4492-a72a-31679f97f305`) | `ap-south-1` | Temporary unauthenticated credentials for browser live-streaming to Amazon Transcribe only |
-| **S3 Audio Bucket** | `khata-munshi-audio-<6-char-suffix>` *(fill in exact bucket suffix)* | `ap-south-1` | Private bucket (Block Public Access ON, CORS for `PUT`/`GET`/`HEAD`, `expire-1-day` lifecycle rule) |
+| **S3 Audio Bucket** | `khata-munshi-audio-k7m2p9` | `ap-south-1` | Private bucket (Block Public Access ON, CORS for `PUT`/`GET`/`HEAD`, `expire-1-day` lifecycle rule) |
 
 ## Compute & Roles
 
