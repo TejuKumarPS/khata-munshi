@@ -38,6 +38,44 @@ function context(): AudioContext {
   return ctx
 }
 
+/**
+ * iPhones play quietly, as in a phone call, for as long as they think the page is recording. This tells
+ * them which of the two it is. Other phones do not have it and do not need it.
+ */
+function audioFor(type: 'playback' | 'play-and-record') {
+  const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession
+  if (session) session.type = type
+}
+
+/** Average loudness that speech is brought up to. Polly's own is about a third of this. */
+const LOUD = 0.3
+
+/**
+ * Plays speech as loud as a phone can without it breaking up: quiet words are lifted, and a limiter
+ * holds the loudest ones just under the maximum.
+ */
+export function louder(c: BaseAudioContext, buffer: AudioBuffer): AudioBufferSourceNode {
+  const wave = buffer.getChannelData(0)
+  let sum = 0
+  let count = 0
+  // Pauses do not count, or a sentence with many of them would come out too loud.
+  for (const v of wave) if (Math.abs(v) > 0.01) { sum += v * v; count++ }
+  const src = c.createBufferSource()
+  src.buffer = buffer
+  const gain = c.createGain()
+  gain.gain.value = count ? Math.min(6, Math.max(1, LOUD / Math.sqrt(sum / count))) : 1
+  const limit = c.createDynamicsCompressor()
+  limit.threshold.value = -10
+  limit.knee.value = 6
+  limit.ratio.value = 20
+  limit.attack.value = 0.002
+  limit.release.value = 0.12
+  const out = c.createGain()
+  out.gain.value = 1.1
+  src.connect(gain).connect(limit).connect(out).connect(c.destination)
+  return src
+}
+
 /** iPhone Safari only plays sound after a tap, so call this inside the first one. */
 export function unlockAudio() {
   const c = context()
@@ -95,6 +133,7 @@ export function silenceDetector(quietMs: number) {
 export async function startRecording(maxMs: number, quietMs: number): Promise<Recording> {
   if (typeof MediaRecorder === 'undefined' || !navigator.mediaDevices) throw new MicError('mic_missing')
   let mic: MediaStream
+  audioFor('play-and-record')
   try {
     mic = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true },
@@ -153,10 +192,9 @@ export async function playBase64(b64: string): Promise<void> {
   const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))
   const buffer = await context().decodeAudioData(bytes.buffer)
   stopPlayback()
+  audioFor('playback')
   await new Promise<void>((resolve) => {
-    const src = context().createBufferSource()
-    src.buffer = buffer
-    src.connect(context().destination)
+    const src = louder(context(), buffer)
     src.onended = () => resolve()
     stopSound = () => src.stop()
     src.start()
