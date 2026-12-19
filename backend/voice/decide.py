@@ -60,7 +60,7 @@ def _owes(label, shared, bal):
     if bal > 0:
         return f"{who} owes {_rupees(bal)} in total."
     if bal < 0:
-        return f"{who} has paid {_rupees(-bal)} in advance."
+        return f"{who} has {_rupees(-bal)} of credit."
     return f"{who} is all settled." if shared else f"{who}'s all settled."
 
 

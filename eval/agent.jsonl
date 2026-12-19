@@ -20,7 +20,7 @@
 {"utterance": "सुनीता ने डेढ़ सौ की चीनी ली", "expect": {"status": "ready", "action": "credit", "customer_ids": ["c003"], "amount": 150, "lang": "hi", "note": "sugar"}}
 {"utterance": "कमला और दीपक ने पूरा हिसाब चुका दिया", "expect": {"status": "ready", "action": "payment", "customer_ids": ["c009"], "amount": 220, "more": [{"action": "payment", "amount": 75}], "lang": "hi"}}
 {"utterance": "असलम पर कितना बाकी है", "expect": {"status": "answer", "action": null, "customer_ids": ["c006"], "amount": null, "lang": "hi"}}
-{"utterance": "Sunita took some rice", "expect": {"status": "say", "action": null, "customer_ids": [], "amount": null, "listen": true}}
+{"utterance": "Sunita took some rice", "expect": {"status": "needs_amount", "action": "credit", "customer_ids": ["c003"], "amount": null}}
 {"utterance": "somebody paid 100 rupees", "expect": {"status": "say", "action": null, "customer_ids": [], "amount": null, "listen": true}}
 {"utterance": "Mahesh paid 200 rupees", "expect": {"status": "say", "action": null, "customer_ids": [], "amount": null}}
 {"utterance": "Geeta has cleared everything", "expect": {"status": "say", "action": null, "customer_ids": [], "amount": null}}

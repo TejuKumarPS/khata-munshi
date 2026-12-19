@@ -25,6 +25,7 @@ GENERATIVE_REST_S = 300
 
 _polly = {}
 _generative_off = {}
+_generative_why = {}
 
 
 def get_polly(region: str = REGION):
@@ -54,7 +55,13 @@ def _voice(region: str, engine: str, said: str, lang: str) -> Dict[str, str]:
         Text=said, TextType="ssml" if said.startswith("<speak>") else "text", OutputFormat="mp3", VoiceId="Kajal", Engine=engine, LanguageCode=lang,
     )
     audio_b64 = base64.b64encode(resp["AudioStream"].read()).decode("ascii")
-    return {"audio_base64": audio_b64, "content_type": "audio/mpeg"}
+    return {"audio_base64": audio_b64, "content_type": "audio/mpeg", "engine": engine, "region": region}
+
+
+def _log_voice(engine: str, region: str, lang: str, started: float, why: str = "") -> None:
+    """Which voice was used, and why it was not the natural one. No words that were said."""
+    line = {"at": "speak", "engine": engine, "region": region, "lang": lang, "ms": round((time.time() - started) * 1000)}
+    print(json.dumps({**line, **({"why": why} if why else {})}))
 
 
 def speak(text: str, lang: str = "en-IN", name: str = "") -> Dict[str, str]:
@@ -65,19 +72,21 @@ def speak(text: str, lang: str = "en-IN", name: str = "") -> Dict[str, str]:
     lang = (lang or "en-IN").strip()
     if lang not in ("en-IN", "hi-IN"):
         raise ValueError("lang must be en-IN or hi-IN")
-    started = time.time()
+    started, why = time.time(), "switched off"
     if GENERATIVE_REGION and time.time() >= _generative_off.get(lang, 0):
         try:
             # Plain text: this voice finds its own pace and pauses, and sounds flatter when told how.
             audio = _voice(GENERATIVE_REGION, "generative", cleaned, lang)
-            print(json.dumps({"at": "speak", "engine": "generative", "lang": lang, "ms": round((time.time() - started) * 1000)}))
+            _log_voice("generative", GENERATIVE_REGION, lang, started)
             return audio
         except (BotoCoreError, ClientError) as e:
             # Leave it alone for a while, so that every reply does not wait for it first.
             _generative_off[lang] = time.time() + GENERATIVE_REST_S
-            print(f"generative voice ({lang}) error:", repr(e)[:200])
+            why = _generative_why[lang] = repr(e)[:200]
+    elif GENERATIVE_REGION:
+        why = f"resting after: {_generative_why.get(lang, '')}"
     audio = _voice(REGION, "neural", to_ssml(cleaned, name), lang)
-    print(json.dumps({"at": "speak", "engine": "neural", "lang": lang, "ms": round((time.time() - started) * 1000)}))
+    _log_voice("neural", REGION, lang, started, why)
     return audio
 
 

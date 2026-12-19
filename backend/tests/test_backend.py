@@ -359,10 +359,12 @@ def test_agent_stops_after_three_rounds(shop, keys):
 
 
 def test_agent_cannot_invent(shop, keys):
-    keys([proposed(entry("credit", ["c003"], 500)), proposed(entry("credit", ["c999"], 50)),
+    keys([proposed(entry("credit", ["c003"], 500)), proposed(entry("credit", ["c003"], 500)),
+          proposed(entry("credit", ["c999"], 50)),
           proposed(entry("payment", [], 50, new_customer_name="Mahesh")),
           proposed(entry("credit", ["c006"], 270)), proposed(entry("payment", ["c007"], full_balance=True))])
-    assert ask("Sunita took rice")["text"] == "How much was it?"
+    r = ask("Sunita took rice")
+    assert (r["status"], r["text"], r["customer"]["id"]) == ("needs_amount", "How much did Sunita take?", "c003")
     assert ask("Someone took 50")["text"] == "Who is this for?"
     assert ask("Mahesh paid 50")["status"] == "say"
     assert ask("Aslam ne do sau saath ka chawal liya")["amount"] == 260
@@ -383,8 +385,8 @@ def test_agent_reply_must_match_the_card(shop, keys):
 def test_agent_paying_too_much_is_asked_about(shop, keys):
     keys([proposed(entry("payment", ["c012"], 100), reply="Got it, Deepak paid 100. Save it?")] * 2)
     r = ask("Deepak paid 100")
-    assert r["advance"] and r["balance_after"] == -25 and "reply" not in r
-    assert "advance" not in ask("Deepak paid 100 advance")
+    assert r["overpaid"] and r["balance_after"] == -25 and "reply" not in r
+    assert "overpaid" not in ask("Deepak paid 100 advance")
 
 
 def test_agent_which_ramesh_paid_everything(shop, keys):
@@ -432,9 +434,70 @@ def test_agent_never_says_ids_or_asks_to_save_a_choice(shop, keys):
 
 
 def test_agent_question(shop, keys):
-    keys([proposed(reply="Kitne ka chawal tha? Save kar doon?", is_question=True, english_text="How much was the rice?")])
+    keys([proposed(reply="Yeh Sunita ke liye hai? Save kar doon?", is_question=True, english_text="Is this for Sunita?")])
+    r = ask("haan wahi wala rakh do ji")
+    assert (r["status"], r["text"], r["reply"], r["listen"]) == ("say", "Is this for Sunita?", "Yeh Sunita ke liye hai?", True)
+
+
+def test_agent_asks_only_for_the_amount(shop, keys):
+    keys([proposed(entry("payment", ["c006"]), reply="What was the amount for the transaction?", is_question=True),
+          proposed(reply="Kitne ka chawal tha?", is_question=True, english_text="How much was the rice?"),
+          proposed(entry("credit", ["c001", "c002"], note="milk"))])
+    r = ask("Aslam ne paise diye")
+    assert (r["status"], r["action"], r["reply"]) == ("needs_amount", "payment", "Aslam ne kitne diye?")
     r = ask("Sunita ne chawal liya hai")
-    assert (r["status"], r["text"], r["reply"], r["listen"]) == ("say", "How much was the rice?", "Kitne ka chawal tha?", True)
+    assert (r["status"], r["action"], r["customer"]["id"]) == ("needs_amount", "credit", "c003")
+    r = ask("Ramesh took milk")
+    assert r["status"] == "needs_choice" and r["amount"] is None and len(r["candidates"]) == 2
+
+
+def test_agent_looks_again_when_something_is_off(shop, keys):
+    # Asked for an amount that was said, the wrong person, the wrong way round, a made-up amount.
+    for said, first in (
+        ("Sunita took 50", proposed(reply="How much did she take?", is_question=True)),
+        ("Sunita took 50", proposed(entry("credit", ["c009"], 50))),
+        ("Sunita took 50", proposed(entry("payment", ["c003"], 50))),
+        ("Sunita took 50 and 20", proposed(entry("credit", ["c003"], 90))),
+    ):
+        sent = keys([first, proposed(entry("credit", ["c003"], 50))])
+        before = len(sent)
+        r = ask(said)
+        assert (r["status"], r["action"], r["customer"]["id"], r["amount"]) == ("ready", "credit", "c003", 50), said
+        assert len(sent) - before == 2
+        assert "error" in json.loads(sent[-1][0].data)["messages"][3]["content"]
+
+
+def test_agent_asks_when_it_stays_unsure(shop, keys):
+    keys([proposed(entry("payment", ["c003"], 50))] * 2)
+    assert ask("Sunita took 50")["text"] == "Did Sunita take 50, or give 50?"
+    keys([proposed(entry("credit", ["c009"], 50))] * 2)
+    assert ask("Sunita took 50")["customer"]["id"] == "c003"  # the name that was said wins
+
+
+def test_which_way_the_money_went():
+    for said, way in (("Sunita took 50", "credit"), ("Aslam ne 50 diye", "payment"), ("Maine Ramesh ko 50 diye", None),
+                      ("Kiran took 100 and gave 50", None), ("Imran se 200 mil gaye", "payment"), ("Mohan ka 150 likh de", None),
+                      ("सुनीता ने डेढ़ सौ की चीनी ली", "credit"), ("Ramesh se 200 liye", None)):
+        assert voice.guard.direction(said) == way, said
+
+
+def test_agent_knows_the_current_customer(shop, keys):
+    sent = keys([proposed(entry("payment", ["c006"], 20)), proposed(entry("cancel_last", ["c009"], entry_id="1"))])
+    assert ask("usne 20 diye", focus="c006")["customer"]["id"] == "c006"
+    said = json.loads(sent[0][0].data)["messages"][1]["content"]
+    assert "CURRENT CUSTOMER, unless another is named: Aslam [c006]: Aslam [c006], rickshaw wala" in said
+    assert "last payment" in said and "1. " in said
+    assert ask("Kamla ki last entry hata do", focus="c006")["target_entry"]["entry_id"] == db.latest_entry("c009")["entry_id"]
+    keys([proposed()])
+    assert ask("x", focus="someone-else")["status"] == "unclear"
+
+
+def test_whisper_is_told_what_to_expect(keys):
+    sent = keys([{"text": "10", "language": "english"}, {"text": "haan", "language": "hindi"}])
+    assert stt.transcribe(CLIP, "webm", CUSTOMERS, "", "amount")["transcript"] == "10"
+    assert b"pachaas" in sent[0][0].data and b"Surf Excel" not in sent[0][0].data
+    stt.transcribe(CLIP, "webm", CUSTOMERS, "Ramesh, dairy wala", "customer_choice")
+    assert b"Ramesh, dairy wala" in sent[1][0].data
 
 
 def test_choosing_by_balance_and_never_by_default(keys):

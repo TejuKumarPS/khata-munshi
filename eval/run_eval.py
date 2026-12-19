@@ -67,7 +67,7 @@ def run_old(utterance):
 
 
 def ids_of(r):
-    if r["status"] in ("ready", "answer"):
+    if r["status"] in ("ready", "answer", "needs_amount") and r.get("customer"):
         return [r["customer"]["id"]]
     if r["status"] == "needs_choice":
         return sorted(c["id"] for c in r["candidates"])
@@ -76,7 +76,8 @@ def ids_of(r):
 
 def passed(exp, r):
     # Asking a short question is what "unclear" meant in the older sets.
-    if r["status"] != exp["status"] and (exp["status"], r["status"]) != ("unclear", "say"):
+    if r["status"] != exp["status"] and (exp["status"], r["status"]) not in (
+            ("unclear", "say"), ("unclear", "needs_amount"):
         return False
     if exp.get("note") and exp["note"] not in (r.get("note") or "").lower():
         return False

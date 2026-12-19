@@ -109,12 +109,13 @@ def whisper(data):
     if ext not in EXTS:
         raise ValueError("unsupported ext")
     try:
-        r = stt.transcribe(data.get("audio") or "", ext, shop_customers(), str(data.get("hint") or ""))
+        r = stt.transcribe(data.get("audio") or "", ext, shop_customers(), str(data.get("hint") or ""),
+                           str(data.get("expect") or ""))
     except stt.Unavailable as e:
         log("whisper", started, ok=False, why=str(e)[:120])
         return None
     ms = round((time.time() - started) * 1000)
-    log("whisper", started, ok=True, model=stt.MODEL, language=r["language"], empty=not r["transcript"])
+    log("whisper", started, ok=True, model=stt.model_for(data.get("expect")), expect=data.get("expect") or "entry", language=r["language"], empty=not r["transcript"])
     return {**r, "ms": ms}
 
 
@@ -188,6 +189,17 @@ def read_history(turns):
     return rows[-4:]
 
 
+def profile(c, entries, balance):
+    """All the assistant needs to know about one customer. The entries are numbered, newest first."""
+    live = [e for e in entries if not e.get("voided")]
+    paid = next((db.ist_day(e["ts"]) for e in live if e["type"] == "payment"), "never")
+    rows = [f'{i}. {db.ist_day(e["ts"])} {e["type"]} {int(e["amount"])} {e.get("note", "")}'.strip()
+            for i, e in enumerate(live[:10], 1)]
+    return (f'{c["name"]} [{c["customer_id"]}], {c.get("description") or "no description"}, '
+            f'{"has a phone number" if c.get("phone") else "no phone number"}, balance {balance}, last payment {paid}. '
+            f'Newest entries: {"; ".join(rows) or "none"}')
+
+
 def ask_agent(data, transcript):
     lang = data.get("lang")
     if lang not in guard.LANGS:
@@ -234,9 +246,17 @@ def ask_agent(data, transcript):
                           "balance": balance_of(c["customer_id"]), "last_entry": db.ist_day(last["ts"]) if last else None})
         return found
 
+    focus = known.get(data.get("focus"))
+    said = guard.named(transcript, customers)
+    said = said if len(said) <= 2 else []
+    people = [profile(c, entries_of(c["customer_id"]), balance_of(c["customer_id"])) for c in said]
+    if focus:
+        whole = "" if focus in said else ": " + profile(focus, entries_of(focus["customer_id"]), balance_of(focus["customer_id"]))
+        people.append(f'CURRENT CUSTOMER, unless another is named: {focus["name"]} [{focus["customer_id"]}]{whole}')
     proposal = agent.run(
         transcript, lang, customers, history,
         {"find_customers": find_customers, "get_last_entries": get_last_entries},
+        "\n".join(people), lambda p: guard.problem(p, customers, transcript, history),
     )
     result = guard.check(proposal, customers, transcript, lang, history, balance_of, entries_of) if proposal else None
     if not result and not proposal and llm.MODEL_ID:

@@ -13,6 +13,15 @@ from shared import llm
 
 URL = "https://api.groq.com/openai/v1/audio/transcriptions"
 MODEL = os.environ.get("WHISPER_MODEL", "whisper-large-v3")
+# For a one-word answer to a question. See eval/results.md for how the two compare.
+ANSWER_MODEL = os.environ.get("WHISPER_ANSWER_MODEL", MODEL)
+# The words to expect in an answer. Without them "ten" is heard as "end".
+ANSWERS = {
+    "yes_no": "Haan. Nahi. Yes. No. Okay. Haan ji, save kar do. Theek hai. Nahi, ruko. हाँ, नहीं।",
+    "amount": "10, 20, 50, 100, 150, 200, 500, 1000 rupees. Ten, twenty, fifty, hundred. Das, bees, pachaas, sau, "
+              "dedh sau, do sau, dhai sau, paanch sau, hazaar rupaye.",
+    "overpay_choice": "Haan, wapas de diye. Gave it back. Yes. Nahi, agli baar ke liye rakh lo. Keep it for next time.",
+}
 GOODS = (
     "udhaar, baaki, wapas, jama, hisaab, dal, atta, chawal, cheeni, chai patti, doodh, biscuit, tel, sabun, "
     "Lays, Kurkure, Parle-G, Maggi, Amul, Surf Excel"
@@ -37,9 +46,13 @@ def hint(customers):
     return f"{GOODS}. {', '.join(names)}. Bittu ne teen sau ka rashan liya, baaki kal dega. Bittu paid back 20 rupees."
 
 
-def _send(audio, ext, prompt, language, timeout):
+def model_for(expect):
+    return ANSWER_MODEL if expect else MODEL
+
+
+def _send(audio, ext, prompt, language, timeout, model):
     edge = uuid.uuid4().hex
-    fields = {"model": MODEL, "response_format": "verbose_json", "temperature": "0", "prompt": prompt}
+    fields = {"model": model, "response_format": "verbose_json", "temperature": "0", "prompt": prompt}
     if language:
         fields["language"] = language
     parts = [
@@ -83,8 +96,11 @@ def clean(data, prompt):
     return text
 
 
-def transcribe(audio_b64, ext, customers, answers=""):
-    """answers: the words to expect when the shopkeeper is answering a question."""
+def transcribe(audio_b64, ext, customers, answers="", expect=""):
+    """
+    expect: the question being answered (yes_no, amount, customer_choice, overpay_choice), or "" for a sentence.
+    answers: the words to expect, when they are not the usual ones for that question.
+    """
     global _busy_until
     if not llm.groq_key():
         raise Unavailable("no Groq key")
@@ -95,14 +111,15 @@ def transcribe(audio_b64, ext, customers, answers=""):
     audio = base64.b64decode(audio_b64, validate=True)
     if len(audio) < MIN_BYTES:
         return {"transcript": "", "language": ""}
-    prompt = answers[:300] or hint(customers)
+    prompt = answers[:300] or ANSWERS.get(expect) or hint(customers)
+    model = model_for(expect)
     # "Ramesh, B-block" is a real answer, even though it is also in the prompt.
     echoed = "" if answers else prompt
     try:
-        data = _send(audio, ext, prompt, None, 8)
+        data = _send(audio, ext, prompt, None, 8, model)
         text = clean(data, echoed)
         if OTHER_SCRIPT.search(text):
-            data = _send(audio, ext, prompt, "hi", 6)
+            data = _send(audio, ext, prompt, "hi", 6, model)
             text = clean(data, echoed)
     except urllib.error.HTTPError as e:
         if e.code == 429:

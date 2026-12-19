@@ -20,7 +20,10 @@ SAY = {
     "not_found": ("I can't find {name} in your khata.", "{name} आपके खाते में नहीं मिले।",
                   "{name} aapke khaate mein nahi mile."),
     "no_one": ("Who is this for?", "यह किसके लिए है?", "Yeh kiske liye hai?"),
-    "how_much": ("How much was it?", "कितने रुपये थे?", "Kitne rupaye the?"),
+    "took": ("How much did {name} take?", "{name} ने कितने का लिया?", "{name} ne kitne ka liya?"),
+    "gave": ("How much did {name} give?", "{name} ने कितने दिए?", "{name} ne kitne diye?"),
+    "change": ("What should {name}'s entry be?", "{name} की एंट्री कितने की करनी है?", "{name} ki entry kitne ki karni hai?"),
+    "took_or_gave": ("Did {name} take {n}, or give {n}?", "{name} ने {n} लिए या दिए?", "{name} ne {n} liye ya diye?"),
     "one_at_a_time": ("Could you say those one at a time?", "ये एक-एक करके बताइए।", "Yeh ek ek karke bataiye."),
     "nothing_due": ("{name} owes nothing right now.", "{name} पर अभी कुछ बाकी नहीं है।",
                     "{name} par abhi kuch baaki nahi hai."),
@@ -34,12 +37,12 @@ def _name(c, lang):
     return hindi if lang == "hi" and has_hindi(hindi) else c["name"]
 
 
-def _say(key, lang, transcript, people=(), name="", listen=False):
+def _say(key, lang, transcript, people=(), name="", listen=False, n=""):
     en, hi, hinglish = SAY[key]
     names = {x: " and ".join(_name(c, x) for c in people) or name for x in ("en", "hi")}
     names["hi"] = names["hi"].replace(" and ", " और ")
-    spoken = {"en": en.format(name=names["en"]), "hi": hi.format(name=names["hi"]),
-              "hinglish": hinglish.format(name=names["en"].replace(" and ", " aur "))}
+    spoken = {"en": en.format(name=names["en"], n=n), "hi": hi.format(name=names["hi"], n=n),
+              "hinglish": hinglish.format(name=names["en"].replace(" and ", " aur "), n=n)}
     return {"status": "say", "text": spoken["en"], "reply": spoken[lang], "listen": listen,
             "lang": lang, "transcript": transcript}
 
@@ -59,6 +62,7 @@ def _could_be(amount, heard):
 
 SAVED = re.compile(r"\b(saved|noted down|save kar di\w*|save ho ga\w*|likh di\w*|ho gaya|hata di\w*|removed)\b"
                    r"|सेव (कर दि|हो ग)|लिख दि|हो गया|हटा दि", re.I)
+NOT_LIKE_A_PERSON = re.compile(r"\btransaction|\bis (that|this) correct|entry recorded|\badvance\b|₹|एडवांस|लेन-देन", re.I)
 PAID = re.compile(r"\b(paid|pays|wapas|vapas|returned|chuka\w*|jama|cleared)\b|वापस|चुका|जमा", re.I)
 TOOK = re.compile(r"\b(took|takes|taken|bought|udhaar|udhar|credit|liya|liye)\b|उधार|लिया|लिए|लिये", re.I)
 
@@ -89,6 +93,8 @@ def reply_fits(reply, lang, r, people):
     """
     reply = (reply or "").strip()
     if not reply or len(reply) > 240 or not _in_language(reply, lang) or SAVED.search(reply):
+        return False
+    if NOT_LIKE_A_PERSON.search(reply):
         return False
     if any(c["customer_id"] in reply for c in people) or re.search(r"[\[\](){}_|]", reply):
         return False  # nothing that only makes sense in writing
@@ -155,6 +161,90 @@ def _entry(e):
     }
 
 
+# ---------------------------------------------------------------- a second look, in plain code
+
+_TOOK = numbers._set("took taken takes take bought buys purchased liya liye li lia udhaar udhar लिया लिए लिये ली उधार")
+_PAID = numbers._set("paid pays repaid returned wapas vapas waapas jama chuka chukaya cleared mil mile mila वापस जमा चुका चुकाया मिले मिला मिल")
+_GAVE = numbers._set("gave given gives give diye diya dia diyaa de दिए दिये दिया दी")
+# "Maine Ramesh ko 200 diye" and "I gave Ramesh 200" are goods or money that went out.
+_TO_THEM = numbers._set("ko maine mene i we humne को मैंने हमने")
+_FROM = numbers._set("se from से")
+
+
+def direction(transcript):
+    """"credit" or "payment" when the verbs leave no doubt, or None."""
+    w = set(numbers.words(transcript))
+    if w & numbers._set("wrong galat change cancel hata hatao nahi not likh likho likhdo write daal daldo लिख डाल गलत नहीं हटा naam नाम"):
+        return None
+    took = bool(w & _TOOK) and not w & _FROM
+    paid = bool(w & _PAID) or bool(w & _GAVE and not w & _TO_THEM)
+    if took == paid or (paid and w & _TO_THEM):
+        return None
+    return "credit" if took else "payment"
+
+
+def named(transcript, customers):
+    """The customers whose name was said, exactly as it is written in the khata."""
+    w = set(numbers.words(transcript))
+    found = []
+    for c in customers:
+        names = [numbers.words(c.get(k) or "")[:1] for k in ("name", "name_hi")]
+        if any(n and n[0] in w for n in names):
+            found.append(c)
+    return found
+
+
+_HOW_MUCH = re.compile(r"how much|what amount|the amount|kitn|कितन", re.I)
+_WHO = re.compile(r"\bwho\b|which customer|\bkaun|\bkis(ne|ka|ke)\b|किस|कौन", re.I)
+
+
+def problem(p, customers, transcript, history):
+    """What is wrong with a proposal, in words the model can act on. None when nothing is."""
+    raw = p.get("entries")
+    entries = [_entry(e) for e in raw if isinstance(e, dict)] if isinstance(raw, list) else []
+    reply = str(p.get("reply_text") or "")
+    heard, people, way = numbers.said(transcript), named(transcript, customers), direction(transcript)
+    if not entries:
+        if "?" in reply and heard and _HOW_MUCH.search(reply):
+            return f"The sentence already says the amount: {heard}. Propose the entry instead of asking."
+        if "?" in reply and len(people) == 1 and _WHO.search(reply):
+            return f"The sentence already names the customer: {people[0]['name']} [{people[0]['customer_id']}]. Do not ask who."
+        return None
+    if not entries[0]["customer_ids"] and not people:
+        return None
+    earlier = {n for h in history for n in numbers.said(f'{h["said"]} {h["did"]}')}
+    ids = {c["customer_id"] for c in people}
+    for e in entries:
+        if e["intent"] not in ("credit", "payment", "change_amount"):
+            continue
+        if e["amount"] and not e["full"] and not _could_be(e["amount"], heard) and e["amount"] not in earlier and not len(heard) == 1:
+            return f"{e['amount']} was not said. The numbers in the sentence are {heard}. Use those, or leave amount out."
+        if not e["amount"] and not e["full"] and len(heard) > 1:
+            return f"An entry has no amount, but the sentence has numbers: {heard}. Use them."
+    if ids and all(e["customer_ids"] and not ids & set(e["customer_ids"]) for e in entries):
+        return f"The sentence names {', '.join(sorted({c['name'] for c in people}))} {sorted(ids)}, but the entry is for someone else."
+    if _against(entries, way):
+        return f"The verb in the sentence means {way}, but the entry says {entries[0]['intent']}. Check who gave and who took."
+    return None
+
+
+def _against(entries, way):
+    return bool(way) and len(entries) == 1 and entries[0]["intent"] in ("credit", "payment") and entries[0]["intent"] != way
+
+
+def _needs_amount(a, people, lang, transcript):
+    """Everything but the amount is known. The app asks for it, and reads the answer by itself."""
+    key = "took" if a["intent"] == "credit" else "gave"
+    said = _say(key, lang, transcript, people=people[:1], name=a["new_customer_name"])
+    return {
+        "status": "needs_amount", "action": a["intent"], "note": a["note"],
+        "customer": D._cust(people[0]) if people else None,
+        "new_customer_name": None if people else a["new_customer_name"],
+        "new_customer_description": None if people else a["new_customer_description"] or None,
+        "text": said["text"], "reply": said["reply"], "lang": lang, "transcript": transcript,
+    }
+
+
 WAITING = re.compile(r"^WAITING FOR YES: (credit|payment) (\d+)(?: \(([^)]*)\))? for [^\[;]*\[([^\]]+)\]$")
 
 
@@ -192,9 +282,15 @@ def check(p, customers, transcript, lang, history, get_balance, get_entries):
     actions = [_entry(e) for e in raw if isinstance(e, dict)] if isinstance(raw, list) else []
     reply = p.get("reply_text") if isinstance(p.get("reply_text"), str) else ""
     asking = p.get("is_question") is True
-    split = any(len(a["customer_ids"]) > 1 for a in actions)
+    way, people_said = direction(transcript), named(transcript, customers)
+    if not actions and "?" in reply and _HOW_MUCH.search(reply) and way and people_said:
+        # It asked for the amount, but said nothing about whose or what kind. The sentence does.
+        actions = [_entry({"action": way, "customer_ids": [c["customer_id"] for c in people_said]})]
+    known_but_for_the_amount = len(actions) == 1 and actions[0]["intent"] in ("credit", "payment") and (
+        actions[0]["customer_ids"] or actions[0]["new_customer_name"])
 
-    if not actions or (asking and not split and "?" in reply and not any(a["amount"] or a["full"] for a in actions)):
+    if not actions or (asking and not known_but_for_the_amount and "?" in reply
+                       and not any(a["amount"] or a["full"] for a in actions)):
         english = p.get("english_text") if isinstance(p.get("english_text"), str) else ""
         known = {*heard, *earlier, *(abs(c.get("balance") or 0) for c in customers)}
         known.add(sum(max(0, c.get("balance") or 0) for c in customers))
@@ -215,6 +311,11 @@ def check(p, customers, transcript, lang, history, get_balance, get_entries):
         return _say("one_at_a_time", lang, transcript)
     actions = [D._same_person(a, customers, transcript) for a in actions]
     _correct_the_waiting_one(actions, history)
+    said_ids = [c["customer_id"] for c in people_said]
+    if said_ids and len({c["name"].lower() for c in people_said}) == 1 and len(actions) == 1:
+        # One customer was named, and the model still chose another one after it was told.
+        if actions[0]["customer_ids"] and not set(said_ids) & set(actions[0]["customer_ids"]):
+            actions[0]["customer_ids"] = said_ids
     # "Kiran took 100 and gave 50", and Kiran is new: the payment belongs to the same new customer.
     joining = {a["new_customer_name"].lower() for a in actions if a["intent"] == "credit" and not a["customer_ids"]}
     for a in actions:
@@ -250,7 +351,19 @@ def check(p, customers, transcript, lang, history, get_balance, get_entries):
         else:
             a["amount"] = _amount_heard(a, len(actions) == 1, heard, earlier)
             if not a["amount"] or not 1 <= a["amount"] <= MAX_AMOUNT:
-                return _say("how_much", lang, transcript, listen=True)
+                whose = [by_id[i] for i in a["customer_ids"]]
+                if len(actions) == 1 and a["intent"] != "change_amount":
+                    if len(whose) > 1:
+                        return {
+                            "status": "needs_choice", "action": a["intent"], "amount": None, "note": a["note"],
+                            "question_text": D._which(whose[0]["name"], [c.get("description", "") for c in whose]),
+                            "candidates": [{**D._cust(c), "confirm_text": "", "target_entry": None, "balance_after": None}
+                                           for c in whose],
+                            "transcript": transcript, "lang": lang,
+                        }
+                    return _needs_amount(a, whose, lang, transcript)
+                key = {"credit": "took", "payment": "gave"}.get(a["intent"], "change")
+                return _say(key, lang, transcript, people=whose[:1], name=a["new_customer_name"], listen=True)
         if len(a["customer_ids"]) == 1 and a["amount"]:
             cid = a["customer_ids"][0]
             running[cid] = running.get(cid, get_balance(cid)) + (a["amount"] if a["intent"] == "credit" else -a["amount"])
@@ -259,11 +372,17 @@ def check(p, customers, transcript, lang, history, get_balance, get_entries):
     if settled:
         return _say("nothing_due", lang, transcript, people=settled)
 
+    if _against(actions, way) and len(actions[0]["customer_ids"]) == 1 and not actions[0]["full"]:
+        return _say("took_or_gave", lang, transcript, people=[by_id[actions[0]["customer_ids"][0]]],
+                    n=actions[0]["amount"], listen=True)
+
     def entry_of(cid):
         """The entry to change or cancel: the one that was looked up, the one with the amount said, or the newest."""
         entries = [e for e in get_entries(cid) if not e.get("voided")]
         wanted = actions[0]["entry_id"]
         match = next((e for e in entries if e["entry_id"] == wanted), None) if wanted else None
+        if wanted.isdigit() and 1 <= int(wanted) <= min(10, len(entries)):
+            match = entries[int(wanted) - 1]  # its number in PEOPLE
         if not match and actions[0]["intent"] == "cancel_last" and heard:
             match = next((e for e in entries if int(e["amount"]) in heard), None)
         return match or (entries[0] if entries else None)
@@ -285,8 +404,8 @@ def check(p, customers, transcript, lang, history, get_balance, get_entries):
     people = [{**by_id[i], "balance": get_balance(i)} for i in ids]
     r["lang"] = lang
     if _below_zero(r) and not ADVANCE.search(transcript):
-        # Paid more than they owe. The app asks in so many words before it keeps an advance.
-        r["advance"] = True
+        # Gave more than they owe. The app asks if the rest was given back, or kept for next time.
+        r["overpaid"] = True
     elif r["status"] != "needs_new_customer" and reply_fits(reply, lang, r, people):
         r["reply"] = reply.strip()
     return r
