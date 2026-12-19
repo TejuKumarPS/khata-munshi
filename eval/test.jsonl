@@ -1,0 +1,30 @@
+{"utterance": "Sunita aunty ke naam do sau pachas udhaar likh lo", "expect": {"status": "ready", "action": "credit", "customer_ids": ["c003"], "amount": 250}}
+{"utterance": "Vikram gym trainer ne 400 ka samaan udhaar liya", "expect": {"status": "ready", "action": "credit", "customer_ids": ["c008"], "amount": 400}}
+{"utterance": "Arre bhai Mohan chacha ka dedh sau likh de", "expect": {"status": "ready", "action": "credit", "customer_ids": ["c004"], "amount": 150}}
+{"utterance": "Ramesh bhaiya B-block ko teen sau ka rashan udhaar diya", "expect": {"status": "ready", "action": "credit", "customer_ids": ["c002"], "amount": 300}}
+{"utterance": "Priya hostel wali ka 85 rupees udhaar daal do", "expect": {"status": "ready", "action": "credit", "customer_ids": ["c005"], "amount": 85}}
+{"utterance": "Aslam rickshaw wale ne paanch sau wapas diye", "expect": {"status": "ready", "action": "payment", "customer_ids": ["c006"], "amount": 500}}
+{"utterance": "Kamla sabzi wali ne 120 rupaye jama kiye", "expect": {"status": "ready", "action": "payment", "customer_ids": ["c009"], "amount": 120}}
+{"utterance": "Imran electrician se do sau mil gaye", "expect": {"status": "ready", "action": "payment", "customer_ids": ["c010"], "amount": 200}}
+{"utterance": "Pooja teacher ki pehli entry galat thi, teen sau pachaas tha", "expect": {"status": "ready", "action": "change_amount", "customer_ids": ["c011"], "amount": 350}}
+{"utterance": "Geeta ki last entry hata do", "expect": {"status": "ready", "action": "cancel_last", "customer_ids": ["c007"], "amount": null}}
+{"utterance": "Deepak paas wali dukaan ka kitna baaki hai", "expect": {"status": "answer", "action": null, "customer_ids": ["c012"], "amount": null}}
+{"utterance": "Ramesh dairy wale ka total hisaab batao", "expect": {"status": "answer", "action": null, "customer_ids": ["c001"], "amount": null}}
+{"utterance": "Ramesh ne sau rupaye udhaar liye", "expect": {"status": "needs_choice", "action": "credit", "customer_ids": ["c001", "c002"], "amount": 100}}
+{"utterance": "Ramesh ka kitna baaki hai", "expect": {"status": "needs_choice", "action": null, "customer_ids": ["c001", "c002"], "amount": null}}
+{"utterance": "Naya customer Rohit, 175 rupaye udhaar likh lo", "expect": {"status": "needs_new_customer", "action": "credit", "customer_ids": [], "amount": 175}}
+{"utterance": "Sunita aunty ko ek sau bees ka doodh udhaar diya", "expect": {"status": "ready", "action": "credit", "customer_ids": ["c003"], "amount": 120}}
+{"utterance": "Priya hostel wali ne pachaas ki maggi li, paise baad mein degi", "expect": {"status": "ready", "action": "credit", "customer_ids": ["c005"], "amount": 50}}
+{"utterance": "Vikram ke khaate mein saade chaar sau chadha do, ghee le gaya", "expect": {"status": "ready", "action": "credit", "customer_ids": ["c008"], "amount": 450}}
+{"utterance": "Kamla sabzi wali ke naam do sau saath ka atta likho", "expect": {"status": "ready", "action": "credit", "customer_ids": ["c009"], "amount": 260}}
+{"utterance": "Pooja teacher tees rupaye ka chalk udhaar le gayi", "expect": {"status": "ready", "action": "credit", "customer_ids": ["c011"], "amount": 30}}
+{"utterance": "Deepak ne pachhattar rupaye chuka diye", "expect": {"status": "ready", "action": "payment", "customer_ids": ["c012"], "amount": 75}}
+{"utterance": "B-block wale Ramesh bhaiya ne paanch sau cash diya", "expect": {"status": "ready", "action": "payment", "customer_ids": ["c002"], "amount": 500}}
+{"utterance": "Aslam se do sau chalis rupaye mil gaye", "expect": {"status": "ready", "action": "payment", "customer_ids": ["c006"], "amount": 240}}
+{"utterance": "Geeta ki last entry galat hai, dhai sau nahi dedh sau tha", "expect": {"status": "ready", "action": "change_amount", "customer_ids": ["c007"], "amount": 150}}
+{"utterance": "Imran ka aakhri wala hata do, galti se likh gaya", "expect": {"status": "ready", "action": "cancel_last", "customer_ids": ["c010"], "amount": null}}
+{"utterance": "Sunita aunty ka total kitna banta hai", "expect": {"status": "answer", "action": null, "customer_ids": ["c003"], "amount": null}}
+{"utterance": "Deepak par abhi kitna udhaar chadha hua hai", "expect": {"status": "answer", "action": null, "customer_ids": ["c012"], "amount": null}}
+{"utterance": "Ramesh ne nabbe rupaye ka saamaan udhaar liya", "expect": {"status": "needs_choice", "action": "credit", "customer_ids": ["c001", "c002"], "amount": 90}}
+{"utterance": "Farhan plumber ne teen sau ka rang udhaar liya", "expect": {"status": "needs_new_customer", "action": "credit", "customer_ids": [], "amount": 300}}
+{"utterance": "Aaj bahut thand hai, shutter jaldi gira dete hain", "expect": {"status": "unclear", "action": null, "customer_ids": [], "amount": null}}
