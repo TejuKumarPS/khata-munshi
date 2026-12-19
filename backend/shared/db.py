@@ -1,6 +1,7 @@
 """DynamoDB helpers for Khata Munshi with per-shop key isolation."""
 
 import os
+import re
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
@@ -232,13 +233,36 @@ def list_ledger() -> List[Dict[str, Any]]:
     return ledger_rows_from_data(list_customers(), all_entries())
 
 
+def normalize_phone(value: Any) -> str:
+    """Normalize an optional Indian mobile number to +91XXXXXXXXXX, or '' if empty."""
+    if value is None or str(value).strip() == "":
+        return ""
+    digits = re.sub(r"\D", "", str(value))
+    if len(digits) == 12 and digits.startswith("91"):
+        digits = digits[2:]
+    if not re.fullmatch(r"[6-9]\d{9}", digits):
+        raise ValueError("phone must be a valid 10-digit Indian mobile number")
+    return f"+91{digits}"
+
+
 def add_customer(body: Dict[str, Any]) -> Dict[str, str]:
-    """Create a new customer inside the active shop."""
+    """Create a new customer inside the active shop, rejecting duplicate phone numbers."""
     name = (body.get("name") or "").strip()
     if not name:
         raise ValueError("name is required")
+    phone = normalize_phone(body.get("phone"))
+    if phone:
+        for existing in list_customers():
+            raw_existing = existing.get("phone")
+            if raw_existing:
+                try:
+                    existing_phone = normalize_phone(raw_existing)
+                except ValueError:
+                    existing_phone = ""
+                if existing_phone == phone:
+                    raise ValueError(f"Phone number {phone} already belongs to {existing.get('name', 'another customer')}")
     cid = "c" + uuid.uuid4().hex[:6]
-    item = {
+    item: Dict[str, Any] = {
         "customer_id": key(cid),
         "shop_id": sid(),
         "name": name,
@@ -247,8 +271,13 @@ def add_customer(body: Dict[str, Any]) -> Dict[str, str]:
         "description_hi": (body.get("description_hi") or "").strip(),
         "created_at": now_iso(),
     }
+    if phone:
+        item["phone"] = phone
     customers_t.put_item(Item=item)
-    return {"customer_id": cid, "name": name}
+    out: Dict[str, str] = {"customer_id": cid, "name": name}
+    if phone:
+        out["phone"] = phone
+    return out
 
 
 def add_entry(
