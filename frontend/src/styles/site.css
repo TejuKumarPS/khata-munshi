@@ -12,8 +12,6 @@ html.lenis, html.lenis body { height: auto; }
 .nav { width: 100%; max-width: 1100px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 8px 8px 16px; border-radius: var(--r-pill); color: var(--ink); transition: padding 240ms var(--ease), max-width 320ms var(--ease); }
 .nav.on-red { color: #fff; }
 .nav-dock.small .nav { padding: 4px 4px 4px 12px; max-width: 1000px; }
-.logo { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; letter-spacing: -0.01em; min-height: 44px; white-space: nowrap; }
-.logo img { border-radius: 8px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.4); }
 .nav ul, .nav .btn { display: none; }
 .nav ul a { display: flex; align-items: center; min-height: 44px; padding: 0 14px; font-size: 14px; font-weight: 600; border-radius: var(--r-pill); transition: background-color 160ms; }
 .nav ul a:hover { background: rgba(127, 127, 127, 0.16); }

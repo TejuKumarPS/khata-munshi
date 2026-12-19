@@ -1,7 +1,7 @@
 import { motion, useAnimate, useReducedMotion } from 'motion/react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link } from 'react-router'
 import { ease } from '../lib/motion'
+import { Logo } from '../ui/Logo'
 import { Scene, type Visitor } from './Scene'
 import '../styles/account.css'
 
@@ -41,9 +41,7 @@ export function Frame({ title, text, visitor, sign = '', top, fails = 0, leaving
 
   return (
     <main className="door on-red lines">
-      <Link to="/" className="door-logo">
-        <img src="favicon.svg" width="36" height="36" alt="" /> Khata Munshi
-      </Link>
+      <Logo className="door-logo" />
       <Scene visitor={visitor} sign={sign} leaving={leaving} />
       <div className="door-side">
         <motion.div

@@ -6,6 +6,7 @@ import { useAccount } from '../account/session'
 import { ease, spring } from '../lib/motion'
 import { useWide } from '../lib/wide'
 import { ShopProvider } from '../lib/shop'
+import { Logo } from '../ui/Logo'
 import { ShellContext, type Toast } from './ShellContext'
 import '../styles/app.css'
 
@@ -54,10 +55,7 @@ function Tabs({ path: here, hidden }: { path: string; hidden: boolean }) {
       animate={hidden ? { opacity: 0, y: 20, scale: 0.96 } : { opacity: 1, y: 0, scale: 1 }}
       transition={{ duration: 0.25, ease }}
     >
-      <Link to="/" className="side-logo on-red">
-        <img src="favicon.svg" width="36" height="36" alt="" />
-        Khata Munshi
-      </Link>
+      <Logo className="side-logo on-red" />
       <ul className={`tabs glass ${onRed ? 'on-red' : 'light'}`} style={{ '--at': at } as CSSProperties}>
         {/* Moved by CSS, so it stays smooth while the next screen is being drawn. */}
         <li className="tab-pill" aria-hidden="true" />

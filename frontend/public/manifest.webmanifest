@@ -1,10 +1,14 @@
 {
   "name": "Khata Munshi",
-  "short_name": "Khata",
+  "short_name": "Khata Munshi",
   "description": "A credit ledger you talk to",
   "start_url": "/#/app/speak",
   "display": "standalone",
-  "background_color": "#a3161f",
-  "theme_color": "#a3161f",
-  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+  "background_color": "#C8102E",
+  "theme_color": "#C8102E",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
 }

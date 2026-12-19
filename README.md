@@ -163,6 +163,7 @@ frontend/src
   styles/       base.css (tokens), app.css, site.css, account.css
 docs/API.md     the contract between the app and the backend
 docs/DESIGN.md  colours, type, layout and motion
+frontend/public/brand/  the logo as SVG. After changing one, run `npm run icons` to remake the icon files
 tools/lines.py  draws the line pattern on the red backgrounds
 ```
 

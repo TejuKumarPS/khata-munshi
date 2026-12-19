@@ -3,6 +3,7 @@ import { motion, useMotionValueEvent, useScroll } from 'motion/react'
 import { useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { spring } from '../lib/motion'
+import { Logo } from '../ui/Logo'
 import { Picture } from '../ui/Picture'
 import { START } from './start'
 
@@ -12,15 +13,6 @@ const LINKS = [
   { to: '/about', label: 'About', Icon: UsersThreeIcon },
   { to: '/?s=faq', label: 'FAQ', Icon: QuestionIcon },
 ]
-
-export function Logo() {
-  return (
-    <Link to="/" className="logo">
-      <img src="favicon.svg" width="32" height="32" alt="" />
-      Khata Munshi
-    </Link>
-  )
-}
 
 export function Nav({ onMenu }: { onMenu: (open: boolean) => void }) {
   const { scrollY } = useScroll()
@@ -45,7 +37,7 @@ export function Nav({ onMenu }: { onMenu: (open: boolean) => void }) {
     <>
       <header className={`nav-dock${state.hidden ? ' hidden' : ''}${state.top ? '' : ' small'}`}>
         <nav aria-label="Site" className={`nav glass ${onRed ? 'on-red' : 'light'}`}>
-          <Logo />
+          <Logo on={onRed ? 'red' : 'light'} />
           <ul>
             {LINKS.map((l) => (
               <li key={l.label}>

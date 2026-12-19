@@ -1,7 +1,6 @@
 /* Login, register and shop setup. Phone first: the shop stands behind the card. From 900px they sit side by side. */
 .door { position: relative; min-height: 100dvh; overflow: clip; display: grid; grid-template: auto auto 1fr / minmax(0, 1fr); color: var(--ink); background: radial-gradient(90vw 60vh at 50% 20%, #cf3440, rgba(189, 36, 48, 0.5) 45%, transparent 80%), linear-gradient(#94131c, #7a0d15); }
-.door-logo { position: relative; z-index: 2; justify-self: start; margin: calc(12px + env(safe-area-inset-top)) 20px 0; display: inline-flex; align-items: center; gap: 10px; min-height: 44px; color: #fff; font-weight: 700; font-size: 18px; letter-spacing: -0.01em; }
-.door-logo img { border-radius: 9px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.4); }
+.door-logo { position: relative; z-index: 2; justify-self: start; margin: calc(12px + env(safe-area-inset-top)) 20px 0; color: #fff; }
 
 .door-scene { position: relative; height: clamp(190px, 33svh, 320px); container-type: size; transform-origin: 40% 100%; }
 /* The shop's width, and how tall a person stands beside it. */
@@ -63,7 +62,7 @@
 @media (max-height: 700px) and (max-width: 899px) { .door-scene { height: 170px; } }
 @media (min-width: 900px) {
   .door { grid-template: minmax(0, 1fr) / minmax(0, 1.25fr) minmax(440px, 1fr); background: radial-gradient(60vw 80vh at 34% 62%, #cf3440, rgba(189, 36, 48, 0.5) 45%, transparent 80%), linear-gradient(#94131c, #7a0d15); }
-  .door-logo { position: absolute; left: 12px; top: 8px; font-size: 20px; }
+  .door-logo { position: absolute; left: 12px; top: 8px; }
   .door-scene { position: sticky; top: 0; grid-area: 1 / 1; height: 100dvh; }
   .door-scene > * { --store: min(90cqw, 104cqh); }
   .door-sky { left: -8%; width: 125%; bottom: 14cqh; }

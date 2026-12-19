@@ -39,7 +39,11 @@ const router = createHashRouter([
   {
     element: <Root />,
     errorElement: <Broken />,
-    hydrateFallbackElement: <div className="lost" />,
+    hydrateFallbackElement: (
+      <div className="lost" role="status" aria-label="Opening Khata Munshi">
+        <img src="brand/logo-symbol-white.svg" width="84" height="60" alt="" />
+      </div>
+    ),
     children: [
       {
         lazy: async () => ({ Component: (await import('./site/Site')).Site }),

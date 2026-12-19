@@ -165,3 +165,12 @@ button { border: 0; background: none; padding: 0; cursor: pointer; touch-action:
     animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important; transition-duration: 0.01ms !important;
   }
 }
+
+/* Logo: the symbol alone on phones, with the name from 800px. */
+.logo { display: inline-flex; align-items: center; gap: 9px; min-height: 44px; font-weight: 700; font-size: 16px; letter-spacing: -0.01em; white-space: nowrap; }
+.logo img { flex: none; }
+.logo-full, .logo > span { display: none; }
+@media (min-width: 800px) {
+  .logo-full, .logo > span { display: block; }
+  .logo-full + .logo-mark { display: none; }
+}
