@@ -8,41 +8,47 @@ import urllib.request
 import boto3
 from botocore.config import Config
 
+from shared.names import has_hindi, latin
+
 MODEL_ID = os.environ.get("MODEL_ID") or os.environ.get("BEDROCK_MODEL_ID", "")
 BEDROCK_REGION = os.environ.get("BEDROCK_REGION", "ap-south-1")
 _client = boto3.client(
     "bedrock-runtime",
     region_name=BEDROCK_REGION,
-    config=Config(retries={"max_attempts": 2, "mode": "adaptive"}, read_timeout=20),
+    config=Config(retries={"max_attempts": 1}, connect_timeout=2, read_timeout=6),
 )
 
-INTERPRET_SYSTEM = """You turn one spoken sentence from an Indian kirana shopkeeper into a ledger action.
-The sentence is Hinglish (Hindi and English mixed), written in Latin or Devanagari letters, and may contain speech-to-text mistakes.
+INTERPRET_SYSTEM = """You turn what an Indian kirana shopkeeper says into ledger actions.
+The sentence is English, Hindi in Devanagari letters, or Hinglish. It came from speech to text, so fix obvious mishearings using CUSTOMERS and common shop goods (doll -> dal, sures -> Suresh).
 
-Return ONLY one JSON object and no other text:
-{"intent": "credit|payment|change_amount|cancel_last|query_balance|unclear",
- "customer_ids": [],
- "new_customer_name": null,
- "new_customer_description": null,
- "new_customer_phone": null,
- "amount": null,
- "note": ""}
+Return ONLY JSON: {"actions": [ACTION, ...]}. Use one ACTION for each separate thing that happened, usually one. Leave out empty fields.
+ACTION: {"intent": "credit|payment|change_amount|cancel_last|query_balance|unclear", "customer_ids": [], "new_customer_name": "", "new_customer_description": "", "new_customer_phone": "", "amount": 0, "note": ""}
 
-Meaning of intent:
-- credit: the customer took goods on credit (udhaar liya, udhaar likh do, baaki likho, le gaye).
-- payment: the customer paid money back (wapas diye, de diye, chuka diye, jama kiye, paisa aaya).
-- change_amount: the last entry had a wrong amount and the correct amount is stated (pehle wala galat tha 300 tha, 200 nahi 300 likho).
-- cancel_last: remove the last entry (woh entry hata do, galti se likh diya, cancel kar do).
-- query_balance: asks how much a customer owes (kitna baaki hai, kitna dena hai, hisaab batao).
-- unclear: anything else, or no usable customer name, or an amount is needed but missing.
+intent:
+- credit: the customer took goods, or money is put on their account (took, bought, udhaar liya, likh do, baaki likho, le gaye, ko diya).
+- payment: the customer paid money back (paid, gave, wapas diye, ne diye, chuka diye, jama kiye, paisa aaya).
+- change_amount: the last entry had a wrong amount and the right one is said (pehle wala galat tha 300 tha, 200 nahi 300 likho). amount is the right one.
+- cancel_last: remove the last entry (hata do, galti se likh diya, cancel kar do).
+- query_balance: asks how much a customer owes (kitna baaki hai, how much does X owe, hisaab batao).
+- unclear: anything else, or no usable name, or an amount is needed but missing.
 
-customer_ids: choose only from the CUSTOMERS list in the user message. Return every customer who could be the person spoken about. If the name is spoken with no other identifying word and several customers share it, return all of their ids. If the sentence has a word that matches one description (dairy wala, bhaiya, aunty, tailor), return only that customer. If nobody matches, return [] and put the spoken name in new_customer_name, any identifying description in new_customer_description (e.g. "Sai building", else null), and a 10-digit phone number in new_customer_phone ONLY if actually spoken (digits only, else null).
+customer_ids: ids from CUSTOMERS only. If only a name is said and several customers share it, return all of their ids. If a word fits one description (dairy wala, bhaiya, tailor), return only that one. If nobody matches, leave it empty and fill new_customer_name, new_customer_description if one is said ("Sai building"), and new_customer_phone only if a 10-digit number is said.
+Repeat the customer in every ACTION about them.
+Names, descriptions and notes are always in English letters (किरण -> Kiran, चावल -> chawal).
+amount: whole rupees, never a phone number. Hindi numbers: dedh sau 150, dhai sau 250, saade teen sau 350, saath 60, saat 7, pachaas 50, pachhattar 75, hazaar 1000, dedh hazaar 1500, and all others.
+note: the goods in one or two words, if any.
+Never invent customers or ids. Never guess an amount.
 
-amount: whole rupees as a number (never confuse a phone number with the amount). Convert spoken numbers: ek 1, do 2, teen 3, char 4, paanch 5, chhe 6, saat 7, aath 8, nau 9, das 10, bees 20, tees 30, chalis 40, pachaas 50, saath 60 (note: saath=60, saat=7), sattar 70, pachhattar 75, assi 80, nabbe 90, sau 100, do sau 200, dhai sau 250, teen sau 300, dedh sau 150, saade teen sau 350, paanch sau 500, hazaar 1000, dedh hazaar 1500, do hazaar 2000, and any other Hindi number word you know. Ignore the words rupaye, rupees, rs and the symbol ₹. Use null when no amount is spoken.
-
-note: the goods in one or two words if mentioned (chai patti, doodh), otherwise an empty string.
-
-Never invent customers or ids. Never guess an amount."""
+Examples, with CUSTOMERS e1 Ramesh (dairy wala), e2 Ramesh (bhaiya, B-block), e3 Suresh (tailor):
+"Suresh took 200 rupees of doll on credit" -> {"actions":[{"intent":"credit","customer_ids":["e3"],"amount":200,"note":"dal"}]}
+"Ramesh ne sau rupaye udhaar liye" -> {"actions":[{"intent":"credit","customer_ids":["e1","e2"],"amount":100}]}
+"सुरेश ने पचास रुपये वापस दिए" -> {"actions":[{"intent":"payment","customer_ids":["e3"],"amount":50}]}
+"किरण ने 100 का सामान लिया और 50 दिए" -> {"actions":[{"intent":"credit","new_customer_name":"Kiran","amount":100,"note":"saamaan"},{"intent":"payment","new_customer_name":"Kiran","amount":50}]}
+"naya customer Amit Sai building 250 udhaar" -> {"actions":[{"intent":"credit","new_customer_name":"Amit","new_customer_description":"Sai building","amount":250}]}
+"Ramesh dairy wale ka pehle wala galat tha, 300 tha" -> {"actions":[{"intent":"change_amount","customer_ids":["e1"],"amount":300}]}
+"Suresh ki last entry hata do" -> {"actions":[{"intent":"cancel_last","customer_ids":["e3"]}]}
+"How much does Ramesh from B-block owe?" -> {"actions":[{"intent":"query_balance","customer_ids":["e2"]}]}
+"aaj bahut garmi hai" -> {"actions":[{"intent":"unclear"}]}"""
 
 CHOOSE_SYSTEM = """A shopkeeper was asked which customer they meant. They answered with a short phrase in Hinglish or English.
 Return ONLY one JSON object: {"customer_id": "<id from the list or null>"}.
@@ -53,7 +59,31 @@ Two short sentences. Polite and respectful. Start with the customer's name. Ment
 If days is 14 or more, be slightly firmer but still respectful. Reply with the message only."""
 
 
-def _post_json(url, payload, headers):
+# API Gateway gives up at 30 seconds and the app at 20, so the whole chain has to end before that.
+BUDGET_S = 18
+CALL_S = 6
+# Yes or no and "which one" go to a small model, which has a free limit of its own.
+FAST_MODEL = os.environ.get("FAST_MODEL", "openai/gpt-oss-20b")
+
+# Which model answered last, for the timing log.
+last_call = {}
+
+
+class HttpError(RuntimeError):
+    def __init__(self, code, body, wait):
+        super().__init__(f"HTTP {code}: {body}")
+        self.code, self.wait = code, wait
+
+
+def retry_after(e, default):
+    """How long a "too many requests" answer asks to wait, in seconds."""
+    try:
+        return min(300.0, max(1.0, float(e.headers.get("retry-after"))))
+    except (TypeError, ValueError, AttributeError):
+        return default
+
+
+def _post_json(url, payload, headers, timeout):
     req = urllib.request.Request(
         url,
         data=json.dumps(payload).encode("utf-8"),
@@ -61,48 +91,53 @@ def _post_json(url, payload, headers):
         method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=12) as res:
+        with urllib.request.urlopen(req, timeout=timeout) as res:
             return json.loads(res.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
         body = e.read().decode("utf-8", errors="replace")[:300]
-        raise RuntimeError(f"HTTP {e.code}: {body}") from e
+        raise HttpError(e.code, body, retry_after(e, 20)) from e
 
 
-def _call_gemini(model, key, url, system, user, max_tokens):
+def _call_gemini(model, key, url, system, user, max_tokens, as_json, timeout):
     endpoint = (
         url
         if ":generateContent" in url
         else f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     )
-    sep = "&" if "?" in endpoint else "?"
-    full_url = f"{endpoint}{sep}key={key}"
+    config = {"temperature": 0, "maxOutputTokens": max_tokens}
+    if as_json:
+        config["responseMimeType"] = "application/json"
     data = _post_json(
-        full_url,
+        endpoint,
         {
             "systemInstruction": {"parts": [{"text": system}]},
             "contents": [{"role": "user", "parts": [{"text": user}]}],
-            "generationConfig": {"temperature": 0, "maxOutputTokens": max_tokens},
+            "generationConfig": config,
         },
-        {},
+        # In a header, so the key never ends up in an error message or a log.
+        {"x-goog-api-key": key},
+        timeout,
     )
     parts = data["candidates"][0]["content"]["parts"]
     return "".join(p.get("text", "") for p in parts)
 
 
-def _call_openai_compat(model, key, url, system, user, max_tokens):
-    data = _post_json(
-        url,
-        {
-            "model": model,
-            "messages": [
-                {"role": "system", "content": system},
-                {"role": "user", "content": user},
-            ],
-            "temperature": 0,
-            "max_tokens": max(max_tokens, 1000),
-        },
-        {"authorization": f"Bearer {key}"},
-    )
+def _call_openai_compat(model, key, url, system, user, max_tokens, as_json, timeout):
+    body = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": system},
+            {"role": "user", "content": user},
+        ],
+        "temperature": 0,
+        "max_tokens": max(max_tokens, 1000),
+    }
+    if "api.groq.com" in url:
+        if as_json:
+            body["response_format"] = {"type": "json_object"}
+        if "gpt-oss" in model:
+            body["reasoning_effort"] = "low"
+    data = _post_json(url, body, {"authorization": f"Bearer {key}"}, timeout)
     msg = data["choices"][0]["message"]
     content = msg.get("content")
     if not content:
@@ -124,28 +159,46 @@ def _infer_provider(key, model, url):
     return None, model, ""
 
 
-def _call_fallback(slot, system, user, max_tokens):
+def _slot(slot):
+    """(kind, model, url, key) of a fallback, or None if it is not set up."""
     key = os.environ.get(f"FALLBACK{slot}_KEY", "").strip()
-    model = os.environ.get(f"FALLBACK{slot}_MODEL", "").strip()
-    url = os.environ.get(f"FALLBACK{slot}_URL", "").strip()
     if not key:
         return None
-    kind, model, resolved_url = _infer_provider(key, model, url)
-    if kind == "gemini":
-        return _call_gemini(model, key, resolved_url, system, user, max_tokens)
-    if kind == "openai" and resolved_url:
-        return _call_openai_compat(model, key, resolved_url, system, user, max_tokens)
-    raise ValueError(f"Set FALLBACK{slot}_URL for custom model {model or 'unknown'}")
+    model = os.environ.get(f"FALLBACK{slot}_MODEL", "").strip()
+    kind, model, url = _infer_provider(key, model, os.environ.get(f"FALLBACK{slot}_URL", "").strip())
+    if kind is None or (kind == "openai" and not url):
+        raise ValueError(f"Set FALLBACK{slot}_URL for custom model {model or 'unknown'}")
+    return kind, model, url, key
+
+
+def groq_key():
+    """The first Groq key among the fallbacks, also used for speech to text."""
+    keys = (os.environ.get(f"FALLBACK{n}_KEY", "").strip() for n in (1, 2, 3))
+    return next((k for k in keys if k.startswith("gsk_")), "")
 
 
 _bedrock_retry_at = 0.0
+# A model that said "too many requests" is left alone until it is ready again.
+_resting = {}
 
 
-def _converse(system, user, max_tokens=300):
+def _converse(system, user, max_tokens=300, as_json=False, fast=False):
     global _bedrock_retry_at
+    started = time.time()
+    last_call.clear()
+
+    def left():
+        return BUDGET_S - (time.time() - started)
+
+    def answered(provider, model, t):
+        now = time.time()
+        last_call.update(provider=provider, model=model, llm_ms=round((now - t) * 1000),
+                         chain_ms=round((now - started) * 1000))
+
     model_id = MODEL_ID or os.environ.get("MODEL_ID") or os.environ.get("BEDROCK_MODEL_ID", "")
     last_err = None
     if model_id and time.time() >= _bedrock_retry_at:
+        t = time.time()
         try:
             r = _client.converse(
                 modelId=model_id,
@@ -153,21 +206,43 @@ def _converse(system, user, max_tokens=300):
                 messages=[{"role": "user", "content": [{"text": user}]}],
                 inferenceConfig={"maxTokens": max_tokens, "temperature": 0},
             )
-            return r["output"]["message"]["content"][0]["text"]
+            text = r["output"]["message"]["content"][0]["text"]
+            answered("bedrock", model_id, t)
+            return text
         except Exception as e:
             last_err = e
             if "Operation not allowed" in str(e):
                 _bedrock_retry_at = time.time() + 60.0
             print("bedrock primary error, trying fallbacks:", repr(e))
 
-    for slot in (1, 2, 3):
+    tries = []
+    for n in (1, 2, 3):
         try:
-            out = _call_fallback(slot, system, user, max_tokens)
-            if out is not None:
-                return out
+            found = _slot(n)
+        except ValueError as e:
+            last_err = e
+            continue
+        if found and fast and "api.groq.com" in found[2]:
+            tries.append((found[0], FAST_MODEL, *found[2:]))
+        if found:
+            tries.append(found)
+    for kind, model, url, key in tries:
+        if left() < 1.5:
+            break
+        if time.time() < _resting.get(model, 0):
+            last_err = last_err or RuntimeError(f"{model} is rate limited")
+            continue
+        t = time.time()
+        call = _call_gemini if kind == "gemini" else _call_openai_compat
+        try:
+            out = call(model, key, url, system, user, max_tokens, as_json, min(CALL_S, left()))
+            answered("gemini" if kind == "gemini" else url.split("/")[2], model, t)
+            return out
         except Exception as e:
             last_err = e
-            print(f"fallback {slot} error:", repr(e))
+            if isinstance(e, HttpError) and e.code == 429:
+                _resting[model] = time.time() + e.wait
+            print(f"{model} error:", repr(e))
 
     raise last_err or RuntimeError("No Bedrock model or fallback key configured")
 
@@ -190,24 +265,31 @@ def _customer_lines(customers):
     )
 
 
+def _action(a, customers):
+    """One action from the model, with everything it made up taken out."""
+    known = {c["customer_id"] for c in customers}
+    ids = a.get("customer_ids")
+    a = {**a, "customer_ids": [i for i in (ids if isinstance(ids, list) else []) if i in known]}
+    for field in ("new_customer_name", "new_customer_description", "note"):
+        value = a.get(field)
+        a[field] = value.strip() if isinstance(value, str) else ""
+    a["new_customer_name"] = latin(a["new_customer_name"])
+    for field in ("new_customer_description", "note"):
+        if has_hindi(a[field]):
+            a[field] = latin(a[field]).lower()
+    return a
+
+
 def interpret_entry(transcript, customers):
+    """{"actions": [...]}. An older single answer, without the list, is read the same way."""
     user = f"CUSTOMERS:\n{_customer_lines(customers)}\n\nSENTENCE: {transcript}"
     try:
-        out = _json(_converse(INTERPRET_SYSTEM, user))
+        out = _json(_converse(INTERPRET_SYSTEM, user, 400, as_json=True))
     except Exception as e:
         print("interpret error", repr(e))
-        return {
-            "intent": "unclear",
-            "customer_ids": [],
-            "new_customer_name": None,
-            "new_customer_description": None,
-            "new_customer_phone": None,
-            "amount": None,
-            "note": "",
-        }
-    known = {c["customer_id"] for c in customers}
-    out["customer_ids"] = [i for i in (out.get("customer_ids") or []) if i in known]
-    return out
+        return {"actions": []}
+    actions = out.get("actions") if isinstance(out.get("actions"), list) else [out]
+    return {"actions": [_action(a, customers) for a in actions if isinstance(a, dict) and a]}
 
 
 def choose_customer(transcript, candidates):
@@ -216,7 +298,7 @@ def choose_customer(transcript, candidates):
     )
     try:
         out = _json(
-            _converse(CHOOSE_SYSTEM, f"CANDIDATES:\n{lines}\n\nANSWER: {transcript}", 100)
+            _converse(CHOOSE_SYSTEM, f"CANDIDATES:\n{lines}\n\nANSWER: {transcript}", 100, as_json=True, fast=True)
         )
     except Exception as e:
         print("choose error", repr(e))

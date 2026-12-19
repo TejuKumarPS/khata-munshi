@@ -1,11 +1,13 @@
 import json
 import os
+import time
 import uuid
 
 import boto3
 from botocore.config import Config
 from shared import db, http, llm
 import decide as D
+import stt
 
 REGION = "ap-south-1"
 BUCKET = os.environ.get("BUCKET") or os.environ["S3_BUCKET"]
@@ -16,11 +18,11 @@ EXTS = {"webm", "mp4", "m4a", "wav", "mp3", "ogg"}
 YES = {
     "haan", "han", "ha", "haa", "ji", "haanji", "theek", "thik", "sahi",
     "yes", "ok", "okay", "bilkul", "हाँ", "हां", "जी", "ठीक", "सही",
-} | {"correct", "right", "sure", "yeah", "yep", "confirm", "confirmed"}
+} | {"correct", "right", "sure", "yeah", "yep", "confirm", "confirmed", "save", "yup"}
 NO = {
     "nahi", "nahin", "na", "galat", "ruko", "cancel", "no",
     "नहीं", "ना", "गलत", "रुको",
-} | {"wrong", "stop", "nope", "incorrect"}
+} | {"wrong", "stop", "nope", "incorrect", "don't", "dont", "mat", "मत"}
 
 
 def start_job(key):
@@ -69,11 +71,49 @@ def yesno(text):
             "The shopkeeper was asked to confirm a ledger entry. "
             "Classify their Hinglish or English reply."
         )
-        a = llm._json(llm._converse(system, text, 50)).get("answer")
+        a = llm._json(llm._converse(system, text, 50, as_json=True, fast=True)).get("answer")
         return {"status": a if a in ("yes", "no") else "unclear"}
     except Exception as e:
         print("yesno error", repr(e))
         return {"status": "unclear"}
+
+
+CUSTOMERS_TTL_S = 60
+_kept = {}  # shop_id -> (time read, customers)
+
+
+def shop_customers(ids=None):
+    """
+    The shop's customers, read from DynamoDB at most once a minute.
+    ids: the customers the app already knows. If they differ from ours, someone was added, so read again.
+    """
+    at, rows = _kept.get(db.sid(), (0.0, []))
+    fresh = time.time() - at < CUSTOMERS_TTL_S
+    if fresh and (ids is None or set(ids) == {c["customer_id"] for c in rows}):
+        return rows
+    rows = db.list_customers()
+    _kept[db.sid()] = (time.time(), rows)
+    return rows
+
+
+def log(step, started, **more):
+    """One JSON line per request. No names, amounts or sentences."""
+    print(json.dumps({"at": step, "total_ms": round((time.time() - started) * 1000), **more}))
+
+
+def whisper(data):
+    started = time.time()
+    ext = data.get("ext", "webm")
+    if ext not in EXTS:
+        raise ValueError("unsupported ext")
+    try:
+        r = stt.transcribe(data.get("audio") or "", ext, shop_customers(), str(data.get("hint") or ""))
+    except stt.Unavailable as e:
+        log("whisper", started, ok=False, why=str(e)[:120])
+        return None
+    ms = round((time.time() - started) * 1000)
+    log("whisper", started, ok=True, model=stt.MODEL, language=r["language"], empty=not r["transcript"])
+    return {**r, "ms": ms}
 
 
 def interpret(data):
@@ -86,7 +126,9 @@ def interpret(data):
         return {"status": "chosen", "customer_id": cid} if cid else {"status": "unclear"}
     if not transcript:
         return {"status": "unclear", "readback_text": D.T_UNCLEAR, "transcript": ""}
-    customers = db.list_customers()
+    ids = data.get("customer_ids")
+    # Without the app's list there is no way to tell if the kept one is out of date.
+    customers = shop_customers(ids) if isinstance(ids, list) else db.list_customers()
     out = llm.interpret_entry(transcript, customers)
     return D.decide(out, customers, transcript, db.latest_entry, db.balance)
 
@@ -120,7 +162,15 @@ def lambda_handler(event, context):
                 return http.err("bad job")
             return http.resp(check_job(job))
         if method == "POST" and path == "/voice/interpret":
-            return http.resp(interpret(body))
+            started = time.time()
+            llm.last_call.clear()
+            result = interpret(body)
+            log("interpret", started, mode=body.get("mode", "entry"), status=result["status"], **llm.last_call)
+            return http.resp(result)
+        if method == "POST" and path == "/voice/whisper":
+            result = whisper(body)
+            # 503 tells the app to use Amazon Transcribe for this clip.
+            return http.resp(result) if result else http.err("whisper unavailable", 503)
     except ValueError as exc:
         return http.err(str(exc), 400)
     except Exception as e:
