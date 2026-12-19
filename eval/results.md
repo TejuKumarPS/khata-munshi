@@ -94,3 +94,26 @@ Most misses of the AI alone were rate limits: 37 of 38 were right when asked aga
 
 The time of a save was not measured, because that would change the shared demo shop.
 
+
+## With Whisper and the new instructions, Dec 19
+
+Backend run on a laptop with a free Groq key. Every answer came from `openai/gpt-oss-120b`, the words from `whisper-large-v3`.
+
+| Clips, from sound to a right answer | Right | Median | Worst |
+| --- | --- | --- | --- |
+| 15 recorded clips (B) | 15 of 15 | 1.1 s | 1.3 s |
+| 10 synthetic clips (Amazon Polly, not real voices) | 9 of 10 | 0.9 s | 1.2 s |
+
+The one miss was Whisper turning Hindi into English ("has put in 200"). With a Hinglish line in its hint it wrote that clip, and six others, in the spoken words. All 25 clips were not scored again after that change.
+
+| Typed sentences, AI alone | Big model (120b) | Small model (20b) |
+| --- | --- | --- |
+| test_B.csv | 13 of 15, one of them a rate limit | 15 of 15 |
+| test_C.csv | 14 of 15 | 11 of 15 |
+| Two entries in one sentence | 4 of 4 | 4 of 4 |
+| English sentences from dev | 5 of 5 | not run |
+| Every 4th sentence of dev | 14 of 14 | not run |
+
+test_B on the big model was run before one instruction was added ("se mil gaye" means received), the rest after it. The full dev set was not run, to stay inside 100 requests a day.
+
+The small model misreads some Hindi amounts ("ek sau bees" as 112), so it is used only when nothing else answers. The app checks every amount against its own number rules.
