@@ -27,7 +27,7 @@ Owners: **A** is voice and AI (Lambda `khata-voice`), **B** is backend and data 
 | `GET /ledger` | B | | `{"customers": [...], "total_due"}` |
 | `GET /entries?customer_id=c001` | B | | `{"entries": [...]}`, newest first |
 | `POST /customers` | B | `{"name", "name_hi", "description", "phone"}`, phone is optional | `{"customer_id", "name", "phone"}` |
-| `POST /customers/phone` | B, not built yet | `{"customer_id", "phone"}` | `{"customer_id", "phone"}` |
+| `POST /customers/phone` | B | `{"customer_id", "phone"}` | `{"customer_id", "phone"}` |
 | `POST /entries` | B | see below | `{"ok": true, "entry_id", "balance"}` |
 | `POST /speak` | B | `{"text", "lang": "en-IN", "name"}`, name is optional | `{"audio_base64", "content_type": "audio/mpeg"}` |
 | `GET /reminders`, `POST /reminders/refresh` | B | | `{"reminders": [...]}` |

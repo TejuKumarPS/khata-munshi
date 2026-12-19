@@ -1,178 +1,203 @@
 # Khata Munshi
 
-An AI assistant that keeps the credit (udhaar) ledger of a kirana shop. You run it by talking. Say "Ramesh ne do sau ka udhaar liya". The app asks which Ramesh, reads the entry back, and saves it only after a yes.
+**An AI assistant that keeps the udhaar (credit) book of a kirana shop. You run it by talking.**
 
-Built by Team Winter Stack for WeMakeDevs Winter Hacks with AWS, December 2026.
+Live app: **https://khata-munshi.amplify.app**
 
-## Status
+Built by Vinayak, Tejukumar and Tejaswi (Team Winter Stack) for WeMakeDevs Winter Hacks with AWS, December 2026.
 
-| Part | Folder | Owner | State |
-| --- | --- | --- | --- |
-| Frontend | `frontend/` | C | **Ready.** Every screen works on a built-in sample shop |
-| Voice and AI (Lambda `khata-voice`) | `backend/voice/` | A | Not in the repo yet |
-| Ledger and data (Lambda `khata-data`) | `backend/data/` | B | Not in the repo yet |
-| Shared Python (`llm.py` A, `db.py` and `http.py` B) | `backend/shared/` | A, B | Not in the repo yet |
-| Accuracy tests | `eval/` | A | Not in the repo yet |
-| Deploy and seed scripts | `scripts/` | B | Not in the repo yet |
+![The Khata Munshi home page](docs/images/home.jpg)
 
-**All data you see in the app today is dummy data.** The customers, balances and voice answers come from `frontend/src/mock.ts`, which runs inside the browser. Nothing reaches a server. When your API is ready, the settings file switches the app over to it.
+## The problem
 
-## Run it on your computer
+Small shops in India sell on trust. A regular takes milk today and pays next week, and the shopkeeper writes it in a paper khata. At a busy counter entries get missed, two customers share the name Ramesh, and asking for old dues is awkward.
 
-You need [Node.js](https://nodejs.org) 22.12 or newer, and Git. No AWS account or keys.
+## What it does
+
+The shopkeeper says "Ramesh ne do sau ka udhaar liya". Khata Munshi writes down the words, asks which Ramesh, reads the entry back, and saves it only after a yes.
+
+| Say this | What happens |
+| --- | --- |
+| "Kiran ne 100 liya aur 50 diye" | Two entries from one sentence, saved together after one yes |
+| "Who owes me the most?" | Answers from the shop's real balances |
+| "Sunita took some rice" | Asks only for the missing amount |
+| "Ramesh dairy wale gave 1000" (he owes 950) | Asks if you gave 50 back |
+| "Cancel what I just said" | Finds the last entry and asks before removing it |
+
+It understands Hindi, English and a mix of both, and replies in the language you used. It also makes WhatsApp reminders for old dues and reads the day's totals aloud.
+
+![Checking an entry, the ledger, reminders and the day's totals](docs/images/app.jpg)
+
+## Architecture
+
+![Architecture: the browser app uses Amplify, Cognito and API Gateway. Two Lambdas use Transcribe, S3, DynamoDB and Polly. Groq and Gemini are outside AWS.](docs/images/architecture.png)
+
+There are no servers to look after. The backend is two AWS Lambda functions, split so that slow AI work never holds up the ledger:
+
+- **`khata-voice`** turns speech into a *proposed* entry. It can read the khata, but it has no code that writes to it.
+- **`khata-data`** owns the khata. It saves an entry only when the app sends a confirmed one.
+
+### One spoken entry
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor S as Shopkeeper
+    participant App as App (browser)
+    participant V as khata-voice
+    participant AI as AI models
+    participant D as khata-data
+    participant DB as DynamoDB
+
+    S->>App: "Aslam ne paanch sau diye"
+    App->>V: The sound clip
+    V->>AI: Whisper: what was said?
+    AI-->>App: The words
+    App->>V: The words and the last few turns
+    V->>DB: Read customers and balances
+    V->>AI: What does it mean?
+    AI-->>V: A proposal: Aslam, payment, 500
+    V->>V: Check the name, amount and balance in code
+    V-->>App: A card to confirm
+    App->>D: Speak it
+    D-->>S: Polly reads the entry aloud
+    S->>App: "Haan"
+    App->>D: Save
+    D->>DB: Entry and new balance, in one transaction
+```
+
+### Why the AI cannot spoil the khata
+
+1. **It only proposes.** The AI's tools can search customers and read entries. None of them can save.
+2. **Code checks every proposal.** The customer must exist in this shop and the amount must have been said. If something does not fit, the AI gets one chance to correct it. After that the app asks.
+3. **Balances come from the database,** never from the AI.
+4. **Nothing is saved without a yes.** A knock or background noise does not count as one.
+5. **Nothing is erased.** A cancelled entry is marked and stays visible.
+
+## How we use AWS
+
+Everything runs in Mumbai (`ap-south-1`), except Polly's most natural voice, which is only offered in other regions and is called in Frankfurt.
+
+| Service | What it does here |
+| --- | --- |
+| **AWS Amplify Hosting** | Builds and publishes the app on every push to `main` |
+| **Amazon API Gateway** | The single address for all calls. Checks the login token and limits the request rate |
+| **AWS Lambda** | Runs all backend code: `khata-voice` and `khata-data`, Python 3.12 |
+| **Amazon DynamoDB** | Keeps shops, customers, entries, reminders and daily summaries. An entry and the new balance are written in one transaction |
+| **Amazon Cognito** | Sign-up, email codes, login and password reset |
+| **Amazon Transcribe** | Listens when Whisper is busy: live from the browser, or from a recorded clip |
+| **Amazon S3** | Holds clips for Transcribe. The bucket is private and deletes them after one day |
+| **Amazon Polly** | The assistant's voice, Kajal. Generative voice first, neural when that is not available |
+| **Amazon EventBridge Scheduler** | Prepares reminders at 9 am and the day's summary at 9 pm, India time |
+| **Amazon CloudWatch and SNS** | Logs, a dashboard, and an email when a Lambda fails |
+| **Amazon Bedrock** | Supported, and off by default. Setting `MODEL_ID` on `khata-voice` lets a Bedrock model step in |
+
+**Outside AWS:** Groq runs Whisper large v3, which hears the words, and GPT-OSS 120b, which understands them. Google Gemini takes over when Groq is busy. If no AI answers, simple sentences are still read by fixed rules in the app.
+
+**Privacy:** each account has its own shop, taken from the login token and never from what the browser claims. The words spoken, customer names, descriptions and balances are sent to the AI services to understand a sentence. Saved phone numbers are not.
+
+**Cost:** pay per use. AWS Cost Explorer showed $0.00 for 1 to 19 December 2026, within the free tier and credits.
+
+More detail: [docs/aws-resources.md](docs/aws-resources.md), [docs/readme-aws.md](docs/readme-aws.md) and [docs/readme-voice.md](docs/readme-voice.md).
+
+## How well it works
+
+Small tests on our own sentences and recordings, run on 19 December 2026 with free AI limits.
+
+| Test | Right | Typical time |
+| --- | --- | --- |
+| 15 recorded clips, sound to answer, Groq | 15 of 15 | 1.1 s |
+| Same clips, Gemini as the backup | 13 of 15 | 1.5 s |
+| 30 new assistant sentences, typed, Gemini | 29 of 30 | 1.1 s |
+
+The instructions changed after some of these runs, and not every set was run again. The misses and all other runs are in [eval/results.md](eval/results.md).
+
+**Known limits:** on the free plan each Groq model allows 10 requests a minute and 100 a day. Listing customers scans the table, which is fine for a few hundred of them and needs a better key beyond that.
+
+## Try it
+
+**Online:** open https://khata-munshi.amplify.app, register with your email, and choose the sample customers. The assistant needs a real account. Allow the microphone when asked.
+
+**On your computer,** with a sample shop and no AWS account or keys. You need [Node.js](https://nodejs.org) 22.12 or newer.
 
 ```
 git clone https://github.com/TejuKumarPS/khata-munshi.git
 cd khata-munshi/frontend
 npm install
-```
-
-Copy the settings file. On Windows PowerShell:
-
-```
-Copy-Item .env.example .env
-```
-
-On Mac, Linux or Git Bash:
-
-```
 cp .env.example .env
-```
-
-Open `.env`, check that it says `VITE_USE_MOCK=true`, then start the app:
-
-```
 npm run dev
 ```
 
-Open http://localhost:5173 in Chrome or Edge, and log in with ID `demo` and password `demo123`. Allow the microphone when asked. Press `Ctrl+C` in the terminal to stop.
+On Windows PowerShell, use `Copy-Item .env.example .env` for the fourth line. Check that `.env` says `VITE_USE_MOCK=true`, open http://localhost:5173, and choose **Try the demo shop** (or `demo` / `demo123`).
+
+In this sample mode nothing reaches a server, and the words the mic "hears" are fixed demo sentences. Use **Type instead** to try your own.
 
 | Problem | Fix |
 | --- | --- |
-| `npm` is not recognised | Install Node.js, then open a new terminal |
 | PowerShell blocks `npm` scripts | Use `npm.cmd install` and `npm.cmd run dev` |
-| Every screen shows an error | `VITE_USE_MOCK` is not `true`, or `.env` is missing. Restart `npm run dev` after changing it |
-| Port 5173 is busy | Open the address that the terminal prints |
-| The mic does nothing on a phone | Phones allow the mic only over HTTPS. Use `localhost` on a laptop |
+| Every screen shows an error | `VITE_USE_MOCK` is not `true`, or `.env` is missing. Restart after changing it |
+| The mic does nothing on a phone | Phones allow the mic only over HTTPS. Use the live app |
 
-In sample mode the mic really records, but the words it "hears" are fixed demo sentences, in order. Use **Type instead** to try your own:
-
-- `Ramesh ne do sau ka udhaar liya` (two customers are called Ramesh, so it asks which one)
-- `Aslam ne paanch sau rupaye wapas diye`
-- `How much does Vikram owe?`
-
-### Other commands
-
-Run these inside `frontend/`.
-
-| Command | What it does |
+| Command, inside `frontend/` | What it does |
 | --- | --- |
 | `npm run build` | Production files in `dist/` |
-| `npm test` | Unit tests for the sample shop |
-| `npm run typecheck` | TypeScript, strict |
-| `npm run lint` | Code checks |
+| `npm test` | Unit tests |
+| `npm run typecheck`, `npm run lint` | Code checks |
 
-## For the backend and AI teammates
+Backend tests, from the main folder: `python -m pytest backend/tests` (needs `pytest` and `boto3`).
 
-Read [docs/API.md](docs/API.md) first. It lists every route the app calls, who owns it, and the exact JSON. Three files are the source of truth in code:
+## Connect the app to your own backend
 
-| File | Use it for |
-| --- | --- |
-| `frontend/src/lib/types.ts` | The exact shape of every request and response |
-| `frontend/src/api.ts` | The paths, methods, headers, timeouts and error handling |
-| `frontend/src/mock.ts` | A working example of every answer, with the 12 sample customers |
-
-### Connect the app to your API
-
-Edit `frontend/.env` and restart `npm run dev`:
+Edit `frontend/.env` and restart. Every `VITE_` value ends up in public JavaScript, so never put a secret in one.
 
 | Variable | Value |
 | --- | --- |
 | `VITE_USE_MOCK` | `false` |
-| `VITE_API_BASE` | The API Gateway URL, with no slash at the end |
-| `VITE_DEMO_KEY` | The value your API expects in the `x-demo-key` header. Remove it once every route uses login |
-| `VITE_STREAMING` | `true` only once `frontend/src/stream.js` exists (see docs/API.md) |
-| `VITE_REQUIRE_LOGIN` | `true` allows real accounts only. Anything else also offers the demo shop |
-| `VITE_USER_POOL_ID` | The login pool, from `docs/aws-resources.md`. Not the identity pool, which is only for live transcription |
-| `VITE_USER_POOL_CLIENT_ID` | The login pool's app client, from the same file |
+| `VITE_API_BASE` | The API Gateway address, with no slash at the end |
+| `VITE_USER_POOL_ID`, `VITE_USER_POOL_CLIENT_ID` | The Cognito login pool and its app client |
+| `VITE_REQUIRE_LOGIN` | `true` removes the demo login |
+| `VITE_STREAMING` | `true` turns on live words from Transcribe |
+| `VITE_STT` | `transcribe` skips Whisper |
 
-Add `http://localhost:5173` to the CORS origins of API Gateway and of the S3 audio bucket. Every `VITE_` value ends up in public JavaScript, so never put a real secret in one.
+Add your site's address to the CORS origins of API Gateway and of the S3 bucket. The settings of the two Lambdas are in [docs/readme-voice.md](docs/readme-voice.md).
 
-### How a sentence is read
+## Deploy
 
-`POST /voice/interpret` asks an AI model on Amazon Bedrock. When it answers `unclear`, the app tries fixed rules of its own, in `src/lib/read.ts`. They cover simple sentences in English, Hinglish and Hindi, and ask again when a sentence could mean two things. Nothing is saved before the shopkeeper confirms. Accuracy numbers from `eval/` measure the API only, not these rules.
-
-### Login and register
-
-With `VITE_USER_POOL_ID` and `VITE_USER_POOL_CLIENT_ID` set and sample mode off, people can register, confirm their email with a code, log in, and reset a forgotten password. Amazon Cognito does all of it. The app never stores a password.
-
-Beside that there is a demo login: **Try the demo shop**, or `demo` / `demo123`. It is checked in the browser and protects nothing. `VITE_REQUIRE_LOGIN=true` removes it. Sample mode has only the demo login.
-
-Calls from a real account carry `authorization: Bearer <ID token>`. If the server answers 401, the app goes back to the login page and says the session ended. The screens have been tested only with made-up server replies, not yet with a real new account.
-
-**Today the API checks the token only on `/me` and `/shop`.** On every other route the demo key opens the shared demo shop, so every account sees the same customers. To give each account its own shop:
-
-1. **B:** put the Cognito authorizer on every route except `OPTIONS` and the two health checks.
-2. **C:** set `VITE_REQUIRE_LOGIN=true`, remove `VITE_DEMO_KEY`, rebuild and redeploy.
-
-Do both together. Google sign-in is not built yet.
-
-## Rules when changing the code
-
-These are for people and for coding assistants working in this repo.
-
-1. Stay in your own folder. Ask the owner before changing someone else's.
-2. Do not rename a route, field or `status`. If one must change, agree in the group, then update `types.ts`, `api.ts`, `mock.ts` and `docs/API.md` together.
-3. Nothing is saved without a yes. `POST /voice/interpret` must never write to the database.
-4. The model only extracts the intent, name, amount and note. Balances and spoken sentences come from code and the database.
-5. Entries are never deleted. A correction marks the old entry `voided` and keeps it visible.
-6. Money is whole rupees. Never use decimals.
-7. Text shown or spoken is English. The app must understand English, Hindi and a mix of both.
-8. Fields ending in `_hi` keep their names but are never shown on screen. `message_hi` and `text_hi` hold English text.
-9. Use fake names only, with no phone numbers.
-10. Never commit keys or `.env`. This repo is public.
-
-Work on `main`, run `git pull` before every `git push`, and start each commit message with `[A]`, `[B]` or `[C]`.
-
-## Pages
-
-| Address | Page |
-| --- | --- |
-| `/` | Landing page |
-| `/#/about`, `/#/contact`, `/#/privacy`, `/#/terms` | About and legal pages |
-| `/#/login`, `/#/setup` | Login and shop setup |
-| `/#/app/speak` | Speak or type an entry |
-| `/#/app/ledger` | All customers |
-| `/#/app/ledger/:id` | One customer's account |
-| `/#/app/reminders` | WhatsApp reminders |
-| `/#/app/today` | The day's totals, read aloud |
+- **App:** push to `main`. Amplify builds and publishes it. The `VITE_` settings live in Amplify under Environment variables.
+- **Backend:** with the AWS CLI logged in, run `./scripts/deploy.sh data` and then `./scripts/deploy.sh voice`. Amplify does not deploy these.
 
 ## Where things are
 
 ```
 frontend/src
-  api.ts        every ledger and voice call
-  mock.ts       the sample shop, same interface as the API
-  audio.ts      recording, mic level, playback
+  voice/        the steps of a spoken entry (a state machine)
+  app/          speak, ledger, customer, reminders, today, settings
+  site/         home, about, contact, legal pages
   account/      login, shop setup and the session
-  app/          speak, ledger, customer, reminders, today, settings, menu
-  site/         landing page, about, legal pages
-  voice/        the steps of a voice entry (a state machine)
-  ui/           shared pieces: wave, sheet, picture, amount pad
-  lib/          types, wording, formats, motion, shared shop data
-  styles/       base.css (tokens), app.css, site.css, account.css
-docs/API.md     the contract between the app and the backend
+  lib/          types, wording, sentence rules, formats
+  api.ts        every call to the backend
+  mock.ts       the sample shop, same interface as the API
+backend
+  voice/        khata-voice: agent.py (the AI), guard.py (the checks), stt.py (listening)
+  data/         khata-data: ledger, reminders, summary, speech
+  shared/       database, model calls, names and numbers
+  tests/        backend tests
+eval/           test sentences, clips and results
+scripts/        deploy and sample data
+docs/API.md     every route and its exact JSON
 docs/DESIGN.md  colours, type, layout and motion
-frontend/public/brand/  the logo as SVG. After changing one, run `npm run icons` to remake the icon files
-tools/lines.py  draws the line pattern on the red backgrounds
 ```
 
-## Deploy the frontend (Amplify Hosting)
+React 19, TypeScript, Vite and Motion in the app. Python 3.12 and boto3 in the backend.
 
-Live app: https://khata-munshi.amplify.app
+## Rules when changing the code
 
-Amplify is connected to this repo, so every push to `main` builds and publishes the app. No zip upload. The `VITE_` settings live in Amplify under Environment variables. Changing one needs a new build.
+1. Nothing is saved without a yes. `POST /voice/interpret` must never write to the database.
+2. Balances come from code and the database, never from the AI.
+3. Entries are never deleted. A correction marks the old one `voided` and keeps it visible.
+4. Money is whole rupees, never decimals.
+5. If a route, field or `status` must change, update `types.ts`, `api.ts`, `mock.ts` and `docs/API.md` together.
+6. Use fake names only, with no phone numbers.
+7. Never commit keys or `.env`. This repo is public.
 
-If the address changes, add the new one to the CORS origins of API Gateway and of the S3 audio bucket.
-
-Addresses use a hash (`/#/app/speak`), so no rewrite rules are needed.
+Run `git pull` before every `git push`, and start each commit message with `[A]`, `[B]` or `[C]`.
