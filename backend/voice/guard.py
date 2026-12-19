@@ -29,6 +29,8 @@ SAY = {
                     "{name} par abhi kuch baaki nahi hai."),
     "no_entry": ("There is no entry of {name} to change.", "{name} की ऐसी कोई एंट्री नहीं है।",
                  "{name} ki aisi koi entry nahi hai."),
+    "never_saved": ("That one wasn't saved, so there's nothing to remove.", "वह सेव ही नहीं हुआ था, तो हटाने को कुछ नहीं है।",
+                    "Woh save hi nahi hua tha, toh hataane ko kuch nahi hai."),
 }
 
 
@@ -62,6 +64,9 @@ def _could_be(amount, heard):
 
 SAVED = re.compile(r"\b(saved|noted down|save kar di\w*|save ho ga\w*|likh di\w*|ho gaya|hata di\w*|removed)\b"
                    r"|सेव (कर दि|हो ग)|लिख दि|हो गया|हटा दि", re.I)
+# Nothing is ever removed or changed before the shopkeeper says yes, so a reply may not say that it was.
+DONE = re.compile(r"\b(cancell?ed|removed|deleted|changed|updated|corrected|hata (diya|di|diye)|badal (diya|di|diye)|"
+                  r"cancel kar (diya|di|diye))\b|हटा (दिया|दी|दिए)|बदल (दिया|दी|दिए)|कैंसल कर (दिया|दी|दिए)", re.I)
 NOT_LIKE_A_PERSON = re.compile(r"\btransaction|\bis (that|this) correct|entry recorded|\badvance\b|₹|एडवांस|लेन-देन", re.I)
 PAID = re.compile(r"\b(paid|pays|wapas|vapas|returned|chuka\w*|jama|cleared)\b|वापस|चुका|जमा", re.I)
 TOOK = re.compile(r"\b(took|takes|taken|bought|udhaar|udhar|credit|liya|liye)\b|उधार|लिया|लिए|लिये", re.I)
@@ -194,6 +199,31 @@ def named(transcript, customers):
     return found
 
 
+_CANCEL = numbers._set("cancel cancelled hata hatao hatado hataao delete remove undo mita mitao कैंसल कैंसिल हटा हटाओ हटाइए मिटा मिटाओ")
+_JUST = numbers._set("just said abhi bola boli bole kaha अभी बोला बोली कहा")
+_SAVED_ONE = re.compile(r"^SAVED: (?:credit|payment) \d+(?: \([^)]*\))? for [^\[;]*\[([^\]]+)\]$")
+
+
+def undo(transcript, customers, history, lang):
+    """
+    "Cancel what I just said" is about the turn before, and that turn is known exactly, so no AI is needed.
+    Returns a proposal, an answer with a status, or None when it is about something else.
+    """
+    w = set(numbers.words(transcript))
+    if not history or not w & _CANCEL or len(w) > 10 or numbers.said(transcript):
+        return None
+    people = {c["customer_id"] for c in named(transcript, customers)}
+    if people and not w & _JUST:
+        return None
+    did = history[-1]["did"]
+    if did.startswith(("NOT SAVED", "WAITING")):
+        return _say("never_saved", lang, transcript)
+    saved = _SAVED_ONE.match(did)
+    if not saved or (people and saved[1] not in people):
+        return None
+    return {"entries": [{"action": "cancel_last", "customer_ids": [saved[1]]}]}
+
+
 _HOW_MUCH = re.compile(r"how much|what amount|the amount|kitn|कितन", re.I)
 _WHO = re.compile(r"\bwho\b|which customer|\bkaun|\bkis(ne|ka|ke)\b|किस|कौन", re.I)
 
@@ -205,6 +235,9 @@ def problem(p, customers, transcript, history):
     reply = str(p.get("reply_text") or "")
     heard, people, way = numbers.said(transcript), named(transcript, customers), direction(transcript)
     if not entries:
+        if DONE.search(reply) or DONE.search(str(p.get("english_text") or "")):
+            return ("Nothing has been changed or removed. Propose it: cancel_last to remove an entry, change_amount to correct "
+                    "one. If the last turn was NOT SAVED there is nothing to remove, so then say that it was never saved.")
         if "?" in reply and heard and _HOW_MUCH.search(reply):
             return f"The sentence already says the amount: {heard}. Propose the entry instead of asking."
         if "?" in reply and len(people) == 1 and _WHO.search(reply):
@@ -302,7 +335,7 @@ def check(p, customers, transcript, lang, history, get_balance, get_entries):
         fine = [t for t in (reply.strip(), english) if t and len(t) <= 300 and _numbers_ok(t, known, customers)]
         if any(c["customer_id"] in t for c in customers for t in fine):
             return None
-        if len(fine) < 2 or not _in_language(reply, lang) or SAVED.search(reply):
+        if len(fine) < 2 or not _in_language(reply, lang) or SAVED.search(reply) or DONE.search(f"{reply} {english}"):
             return None
         return {"status": "say", "text": english, "reply": reply, "listen": asking or "?" in reply,
                 "lang": lang, "transcript": transcript}

@@ -41,9 +41,11 @@ function ListenLine({ listen, flow, ask, typed }: {
     return (
       <div className="listen">
         {listen === 'tap' && <span className="tap-hint" role="status">Please tap your answer</span>}
-        <button type="button" onClick={flow.replay}>
-          <SpeakerHighIcon size={18} /> Hear it
-        </button>
+        {listen === 'off' && (
+          <button type="button" onClick={flow.replay}>
+            <SpeakerHighIcon size={18} /> Hear it
+          </button>
+        )}
         {!typed && (
           <button type="button" onClick={flow.answer}>
             <MicrophoneIcon size={18} /> Answer by voice

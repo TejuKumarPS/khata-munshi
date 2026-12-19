@@ -246,6 +246,12 @@ def ask_agent(data, transcript):
                           "balance": balance_of(c["customer_id"]), "last_entry": db.ist_day(last["ts"]) if last else None})
         return found
 
+    undo = guard.undo(transcript, customers, history, lang)
+    if undo:
+        return undo if undo.get("status") else (
+            guard.check(undo, customers, transcript, lang, history, balance_of, entries_of)
+            or {"status": "unclear", "readback_text": D.T_UNCLEAR, "transcript": transcript, "lang": lang})
+
     focus = known.get(data.get("focus"))
     said = guard.named(transcript, customers)
     said = said if len(said) <= 2 else []

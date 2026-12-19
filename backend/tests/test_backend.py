@@ -571,3 +571,29 @@ def test_a_noise_is_never_a_yes(keys):
     assert heard(" Haan ji, save kar do.") == "Haan ji, save kar do."
     assert heard(" Haan, nahi.") == ""
     assert heard(" Haan.", -1.2) == ""
+
+
+def test_agent_cannot_claim_it_cancelled(shop, keys):
+    claim = proposed(reply="Got it, cancelled Kamla's last entry.", english_text="Got it, cancelled Kamla's last entry.")
+    keys([claim, proposed(entry("cancel_last", ["c009"]))])
+    assert ask("cancel what I just said for Kamla")["action"] == "cancel_last"
+    keys([claim, claim])
+    assert ask("cancel what I just said for Kamla")["status"] == "unclear"
+
+
+def test_cancel_what_i_just_said_needs_no_ai(shop, keys):
+    sent = keys([])
+
+    def after(did, said):
+        return ask(said, history=[{"said": "x", "did": did}])
+
+    for said in ("cancel what I just said", "jo abhi bola woh hata do", "cancel what I just said for Kamla", "cancel karo"):
+        r = after("SAVED: credit 60 (dal) for Kamla [c009]", said)
+        assert (r["status"], r["action"], r["customer"]["id"]) == ("ready", "cancel_last", "c009"), said
+        assert r["target_entry"]["entry_id"] == db.latest_entry("c009")["entry_id"]
+    r = after("NOT SAVED, the shopkeeper said no: credit 30 for Kamla [c009]", "cancel what I just said")
+    assert r["status"] == "say" and "wasn't saved" in r["text"] and not r["listen"]
+    assert not sent
+    # About another customer, or an older entry, or a change: those go to the assistant.
+    for said in ("cancel the last entry of Sunita", "Kamla ka 60 cancel karo", "Kamla took 50"):
+        assert voice.guard.undo(said, CUSTOMERS, [{"said": "x", "did": "SAVED: credit 60 for Kamla [c009]"}], "en") is None, said

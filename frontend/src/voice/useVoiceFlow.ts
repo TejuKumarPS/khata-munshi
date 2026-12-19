@@ -510,12 +510,13 @@ export function useVoiceFlow(
             action: r.action, customer: r.customer, newName: r.new_customer_name ?? '',
             newAbout: r.new_customer_description ?? '', note: r.note, transcript,
           }
-          if (r.customer) focusOn(r.customer)
+          focusOn(r.customer)
           const whose = r.customer ? `${r.customer.name} [${r.customer.id}]` : `a new customer, ${need.newName}`
           remember(transcript, `ASKED: "${r.text}" for a ${r.action}${r.note ? ` (${r.note})` : ''} of ${whose}`)
           return askAmount(id, need, lang, byVoice, r.reply)
         }
         case 'needs_new_customer': {
+          focusOn(null)
           const spoken = normalizePhone(r.new_customer_phone ?? '')
           const draft = worded({
             action: r.action, name: r.new_customer_name, description: r.new_customer_description ?? '',
