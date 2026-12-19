@@ -19,5 +19,5 @@ export function languageOf(text: string, heard = ''): Lang {
   return mixed || /^(hindi|urdu|hi|ur)$/i.test(heard) ? 'hinglish' : 'en'
 }
 
-/** Kajal speaks Hindi with hi-IN, and English and Hinglish with en-IN. */
-export const voiceOf = (lang: Lang) => (lang === 'hi' ? 'hi-IN' : 'en-IN')
+/** Kajal reads Hindi in both kinds of letters. Only with hi-IN does she also say "50" in Hindi. */
+export const voiceOf = (lang: Lang) => (lang === 'en' ? 'en-IN' : 'hi-IN')

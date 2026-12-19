@@ -1,6 +1,7 @@
 import type { Lang } from './lang'
 import * as english from './sentences'
-import type { Action, CustomerRef, EntryType, TargetEntry } from './types'
+import { vary } from './sentences'
+import type { Action, CustomerRef, EntryType, Expect, TargetEntry } from './types'
 
 /**
  * What the app says by itself, in the language the shopkeeper spoke. It is used whenever the AI's own
@@ -21,25 +22,35 @@ export interface Speech {
   allSaved: string
   owes(customer: Person, balance: number): string
   unclear: string
-  /** Paid more than was due. */
-  advance(customer: Person, due: number, extra: number): string
+  howMuch(name: string, action: EntryType): string
+  /** Gave more than was due. */
+  overpaid(customer: Person, due: number, gave: number, extra: number): string
+  keepIt(extra: number): string
+  again: Record<Expect, string>
 }
 
 const who = (c: Person) => (c.description ? `${c.name}, ${c.description},` : c.name)
 const short = (note = '') => (note && note.split(/\s+/).length <= 3 ? note : '')
 
+/** Amounts with a name of their own in Hindi. */
+const NAMED: Record<number, [string, string]> = {
+  150: ['डेढ़ सौ', 'dedh sau'], 250: ['ढाई सौ', 'dhai sau'], 1500: ['डेढ़ हज़ार', 'dedh hazaar'], 2500: ['ढाई हज़ार', 'dhai hazaar'],
+}
+
 function hindi(letters: 'hi' | 'hinglish'): Speech {
   /** The same sentence in Hindi letters and in English letters. */
   const t = (hi: string, hinglish: string) => (letters === 'hi' ? hi : hinglish)
-  const save = t('सेव कर दूँ?', 'Save kar doon?')
-  const rs = (n: number) => t(`${n} रुपये`, `${n} rupaye`)
+  const save = () => vary([t('सेव कर दूँ?', 'Save kar doon?'), t('लिख दूँ?', 'Likh doon?')])
+  const yes = () => vary([t('अच्छा जी', 'Achha ji'), t('ठीक है', 'Theek hai'), t('हाँ जी', 'Haan ji')])
+  const num = (n: number) => (NAMED[n] ? t(...NAMED[n]) : String(n))
+  const rs = (n: number) => t(`${num(n)} रुपये`, `${num(n)} rupaye`)
   const did = ({ action, amount, note }: Line) =>
     action === 'payment' ? t(`${rs(amount)} वापस दिए`, `${rs(amount)} wapas diye`)
     : short(note) ? t(`${rs(amount)} का ${note} लिया`, `${rs(amount)} ka ${note} liya`)
     : t(`${rs(amount)} का उधार लिया`, `${rs(amount)} ka udhaar liya`)
   const state = (c: Person, n: number, now: string) =>
     n > 0 ? t(`${who(c)} पर ${now}${rs(n)} बाकी हैं।`, `${who(c)} par ${now}${rs(n)} baaki hain.`)
-    : n < 0 ? t(`${who(c)} के ${rs(-n)} एडवांस जमा हैं।`, `${who(c)} ke ${rs(-n)} advance jama hain.`)
+    : n < 0 ? t(`${who(c)} के ${rs(-n)} जमा हैं।`, `${who(c)} ke ${rs(-n)} jama hain.`)
     : t(`${who(c)} का हिसाब साफ है।`, `${who(c)} ka hisaab saaf hai.`)
   return {
     readback({ action, customer, amount, target, note }) {
@@ -51,14 +62,14 @@ function hindi(letters: 'hi' | 'hinglish'): Speech {
       if (action === 'cancel_last') {
         return t(`${who(customer)} की ${rs(was)} की एंट्री हटा दूँ?`, `${who(customer)} ki ${rs(was)} ki entry hata doon?`)
       }
-      return `${t('जी', 'Haan ji')}, ${who(customer)} ${t('ने', 'ne')} ${did({ action, customer, amount: n, note })}${t('।', '.')} ${save}`
+      return `${yes()}, ${who(customer)} ${t('ने', 'ne')} ${did({ action, customer, amount: n, note })}${t('।', '.')} ${save()}`
     },
     readbackAll(lines) {
       const said = lines.map((line, i) => {
         const same = i > 0 && who(lines[i - 1]!.customer) === who(line.customer)
         return same ? did(line) : `${who(line.customer)} ${t('ने', 'ne')} ${did(line)}`
       })
-      return `${t('जी', 'Haan ji')}, ${said.slice(0, -1).join(', ')} ${t('और', 'aur')} ${said.at(-1)}${t('।', '.')} ${save}`
+      return `${yes()}, ${said.slice(0, -1).join(', ')} ${t('और', 'aur')} ${said.at(-1)}${t('।', '.')} ${save()}`
     },
     whichOne(name, abouts) {
       const known = abouts.filter(Boolean)
@@ -78,9 +89,18 @@ function hindi(letters: 'hi' | 'hinglish'): Speech {
     allSaved: t('हो गया। सब सेव है।', 'Ho gaya. Sab save hai.'),
     owes: (c, n) => state(c, n, ''),
     unclear: t('माफ़ कीजिए, समझ नहीं आया। एक बार फिर बोलिए?', 'Maaf kijiye, samajh nahi aaya. Ek baar phir boliye?'),
-    advance: (c, due, extra) => (due > 0
-      ? t(`${who(c)} पर ${rs(due)} ही बाकी थे। ${rs(extra)} एडवांस रखूँ?`, `${who(c)} par ${rs(due)} hi baaki the. ${rs(extra)} advance rakhoon?`)
-      : t(`${who(c)} पर कुछ बाकी नहीं था। ${rs(extra)} एडवांस रखूँ?`, `${who(c)} par kuch baaki nahi tha. ${rs(extra)} advance rakhoon?`)),
+    howMuch: (name, action) => (action === 'credit'
+      ? t(`${name} ने कितने का लिया?`, `${name} ne kitne ka liya?`) : t(`${name} ने कितने दिए?`, `${name} ne kitne diye?`)),
+    overpaid: (c, due, gave, extra) => (due > 0
+      ? t(`${who(c)} को ${due} देने थे, ${gave} दिए। ${extra} वापस दिए?`, `${who(c)} ko ${due} dene the, ${gave} diye. ${extra} wapas diye?`)
+      : t(`${who(c)} पर कुछ बाकी नहीं था, और ${gave} दिए। वापस कर दिए?`, `${who(c)} par kuch baaki nahi tha, aur ${gave} diye. Wapas kar diye?`)),
+    keepIt: (extra) => t(`ठीक है। ${rs(extra)} अगली बार के लिए रख दूँ?`, `Theek hai. ${rs(extra)} agli baar ke liye rakh doon?`),
+    again: {
+      yes_no: t('माफ़ कीजिए, हाँ या ना?', 'Maaf kijiye, haan ya na?'),
+      amount: t('माफ़ कीजिए, कितने रुपये?', 'Maaf kijiye, kitne rupaye?'),
+      customer_choice: t('माफ़ कीजिए, कौन से वाले?', 'Maaf kijiye, kaun se wale?'),
+      overpay_choice: t('माफ़ कीजिए, पैसे वापस दिए?', 'Maaf kijiye, paise wapas diye?'),
+    },
   }
 }
 

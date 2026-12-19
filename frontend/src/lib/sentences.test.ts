@@ -25,7 +25,7 @@ describe('what the app says', () => {
     [savedNow({ name: 'Abhishek', description: '' }, 990), 'Done. Abhishek owes 990 rupees now.'],
     [savedNow(mohan, 0), "Done. Mohan's all settled."],
     [owes(ramesh, 100000), 'Ramesh, dairy wala, owes 100000 rupees in total.'],
-    [owes(mohan, -50), 'Mohan has paid 50 rupees in advance.'],
+    [owes(mohan, -50), 'Mohan has 50 rupees of credit.'],
   ])('%s', (said, want) => expect(said).toBe(want))
 
   it('says two entries in one sentence', () => {

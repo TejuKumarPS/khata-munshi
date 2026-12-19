@@ -1,4 +1,4 @@
-import { GearSixIcon, KeyboardIcon, MicrophoneIcon, PaperPlaneTiltIcon, StopIcon } from '@phosphor-icons/react'
+import { GearSixIcon, KeyboardIcon, MicrophoneIcon, PaperPlaneTiltIcon, StopIcon, XIcon } from '@phosphor-icons/react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useAccount } from '../account/session'
@@ -19,7 +19,10 @@ import { useShell } from './ShellContext'
 const NOBODY: LedgerCustomer[] = []
 const EXAMPLES = ['Ramesh took 200 on credit', 'Aslam paid back 500', 'How much does Vikram owe?']
 const THINKING: Phase['name'][] = ['transcribing', 'interpreting']
-const SHEETS: Phase['name'][] = ['confirming', 'choosing', 'confirming_new', 'answering', 'saying', 'unclear', 'saving', 'saved', 'error']
+const TITLES: Partial<Record<Phase['name'], string>> = {
+  choosing: 'Which customer?', answering: 'Balance', saying: 'Khata Munshi', asking_amount: 'How much?', overpaid: 'Too much money',
+}
+const SHEETS: Phase['name'][] = ['confirming', 'choosing', 'confirming_new', 'asking_amount', 'overpaid', 'answering', 'saying', 'unclear', 'saving', 'saved', 'error']
 
 /** Rings that grow out of the mic with the sound of the voice. */
 function Rings() {
@@ -126,7 +129,7 @@ export function Speak() {
     if (phase.name !== 'saved') return
     const { customer, balance, entries } = phase
     const detail =
-      balance > 0 ? `${customer.name} owes ${rupees(balance)}` : balance < 0 ? `${rupees(balance)} paid in advance` : 'All settled'
+      balance > 0 ? `${customer.name} owes ${rupees(balance)}` : balance < 0 ? `${rupees(balance)} credit` : 'All settled'
     setText('')
     // After the check mark, so the toast arrives as the sheet leaves.
     const timer = setTimeout(() => toast({
@@ -173,6 +176,17 @@ export function Speak() {
           <GearSixIcon size={22} />
         </button>
       </motion.header>
+
+      <AnimatePresence>
+        {flow.focus && !sheet && (
+          <motion.p key={flow.focus.id} className="speak-focus glass" {...word}>
+            <span>About {flow.focus.name}</span>
+            <button type="button" aria-label={`Stop talking about ${flow.focus.name}`} onClick={flow.clearFocus}>
+              <XIcon size={16} weight="bold" />
+            </button>
+          </motion.p>
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
         {alone && (
@@ -264,7 +278,7 @@ export function Speak() {
       <Sheet
         open={sheet}
         quietTitle
-        title={phase.name === 'choosing' ? 'Which customer?' : phase.name === 'answering' ? 'Balance' : phase.name === 'saying' ? 'Khata Munshi' : 'Check the entry'}
+        title={TITLES[phase.name] ?? 'Check the entry'}
         onClose={() => {
           if (phase.name !== 'saving') cancel()
         }}

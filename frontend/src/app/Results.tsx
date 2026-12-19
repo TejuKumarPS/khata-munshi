@@ -11,7 +11,7 @@ import type { Action, CustomerRef } from '../lib/types'
 import { AmountPad, Avatar, Check, Money } from '../ui/parts'
 import { PhoneField } from '../ui/PhoneField'
 import { Wave } from '../ui/Wave'
-import { CHOOSE_MS, YESNO_MS, type Listen, type Phase, type VoiceFlow } from '../voice/useVoiceFlow'
+import { ANSWER_MS, type Listen, type Phase, type VoiceFlow } from '../voice/useVoiceFlow'
 
 function Heard({ text }: { text: string }) {
   return text ? <p className="heard">You said “{text}”</p> : null
@@ -30,17 +30,17 @@ function Who({ customer }: { customer: CustomerRef }) {
 }
 
 /** What the spoken-answer step is doing, with a bar that runs down while the mic is open. */
-function ListenLine({ listen, ms, flow, ask, typed }: {
+function ListenLine({ listen, flow, ask, typed }: {
   listen: Listen
-  ms: number
   flow: VoiceFlow
   ask: string
   /** The answer has to be typed, so the mic is not offered. */
   typed?: boolean
 }) {
-  if (listen === 'off') {
+  if (listen === 'off' || listen === 'tap') {
     return (
       <div className="listen">
+        {listen === 'tap' && <span className="tap-hint" role="status">Please tap your answer</span>}
         <button type="button" onClick={flow.replay}>
           <SpeakerHighIcon size={18} /> Hear it
         </button>
@@ -56,13 +56,13 @@ function ListenLine({ listen, ms, flow, ask, typed }: {
     speaking: 'Reading it back…',
     listening: ask,
     thinking: 'Checking your answer…',
-    retry: 'I missed that. Say it once more.',
+    retry: 'I missed that. Once more…',
   }[listen]
   return (
     <div className="listen live">
       <span role="status">{text}</span>
       <Wave mode={listen === 'listening' ? 'live' : listen === 'speaking' ? 'speaking' : 'busy'} />
-      {listen === 'listening' && <i className="countdown" style={{ animationDuration: `${ms}ms` }} />}
+      {listen === 'listening' && <i className="countdown" style={{ animationDuration: `${ANSWER_MS}ms` }} />}
     </div>
   )
 }
@@ -144,7 +144,7 @@ function Ready({ phase, flow }: { phase: Extract<Phase, { name: 'confirming' }>;
                 <PencilSimpleIcon size={18} />
               </button>
               {others && line.after != null && (
-                <small>{line.after < 0 ? 'Advance after this' : 'Will owe after this'} {rupees(line.after)}</small>
+                <small>{line.after < 0 ? 'Credit after this' : 'Will owe after this'} {rupees(line.after)}</small>
               )}
             </li>
           ))}
@@ -169,13 +169,13 @@ function Ready({ phase, flow }: { phase: Extract<Phase, { name: 'confirming' }>;
         )}
         {draft.balanceAfter !== null && !others && (
           <div>
-            <dt>{draft.balanceAfter < 0 ? 'Advance after this' : 'Will owe after this'}</dt>
-            <dd className="num">{rupees(draft.balanceAfter)}</dd>
+            <dt>{draft.balanceAfter < 0 ? 'Credit after this' : 'Will owe after this'}</dt>
+            <dd className={`num${draft.balanceAfter < 0 ? ' got' : ''}`}>{rupees(draft.balanceAfter)}</dd>
           </div>
         )}
       </dl>
-      <ListenLine listen={listen} ms={YESNO_MS} flow={flow} ask="Say yes or no" />
-      <div className="pair">
+      <ListenLine listen={listen} flow={flow} ask="Say yes or no" />
+      <div className={`pair${listen === 'tap' ? ' tap-now' : ''}`}>
         <button
           type="button"
           className="btn btn-plain"
@@ -242,8 +242,8 @@ function NewPerson({ phase, flow }: { phase: Extract<Phase, { name: 'confirming_
           <span>{verb[line.action]}</span> <Money value={line.amount} />
         </p>
       ))}
-      <ListenLine listen={listen} ms={YESNO_MS} flow={flow} ask="Say yes or no" typed={draft.asking} />
-      <div className="pair">
+      <ListenLine listen={listen} flow={flow} ask="Say yes or no" typed={draft.asking} />
+      <div className={`pair${listen === 'tap' ? ' tap-now' : ''}`}>
         {draft.asking ? (
           <button
             type="button" className="btn btn-plain" disabled={!draft.name.trim()}
@@ -267,6 +267,67 @@ function NewPerson({ phase, flow }: { phase: Extract<Phase, { name: 'confirming_
   )
 }
 
+/** Only the amount is missing. Say it, or use the keypad. */
+function AskAmount({ phase, flow }: { phase: Extract<Phase, { name: 'asking_amount' }>; flow: VoiceFlow }) {
+  const { need, listen, title } = phase
+  const [amount, setAmount] = useState(0)
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (amount) flow.fillAmount(amount)
+      }}
+    >
+      <Heard text={need.transcript} />
+      <p className="sheet-title">{title}</p>
+      {need.note && <p className="soft">For {need.note}</p>}
+      <ListenLine listen={listen} flow={flow} ask="Say the amount, or tap it" />
+      <div className={listen === 'tap' ? 'tap-now' : undefined}>
+        <AmountPad
+          value={amount}
+          onChange={(n) => {
+            flow.hold()
+            setAmount(n)
+          }}
+        />
+      </div>
+      <button type="submit" className="btn btn-main wide" disabled={!amount}>
+        Next
+      </button>
+    </form>
+  )
+}
+
+/** They gave more than they owed: was the rest handed back, or does it stay for next time? */
+function TooMuch({ phase, flow }: { phase: Extract<Phase, { name: 'overpaid' }>; flow: VoiceFlow }) {
+  const { draft, over, listen, title } = phase
+  return (
+    <>
+      <Heard text={draft.transcript} />
+      <p className="sheet-title">{title}</p>
+      <dl className="facts">
+        <div>
+          <dt>{over.customer.name} owed</dt>
+          <dd className="num">{rupees(over.due)}</dd>
+        </div>
+        <div>
+          <dt>Gave you</dt>
+          <dd className="num got">{rupees(over.gave)}</dd>
+        </div>
+      </dl>
+      <ListenLine listen={listen} flow={flow} ask="Say yes, or keep it" />
+      <div className={`choices${listen === 'tap' ? ' tap-now' : ''}`}>
+        <button type="button" className="btn btn-main wide" onClick={() => flow.handleExtra('back')}>
+          Gave {rupees(over.extra)} back
+        </button>
+        <button type="button" className="btn btn-plain wide" onClick={() => flow.handleExtra('keep')}>
+          Keep {rupees(over.extra)} for next time
+        </button>
+      </div>
+    </>
+  )
+}
+
 /** One view for each thing the voice flow can end in. */
 export function Result({ phase, flow, onType }: { phase: Phase; flow: VoiceFlow; onType: () => void }) {
   const { findCustomer } = useShop()
@@ -275,13 +336,17 @@ export function Result({ phase, flow, onType }: { phase: Phase; flow: VoiceFlow;
       return <Ready phase={phase} flow={flow} />
     case 'confirming_new':
       return <NewPerson phase={phase} flow={flow} />
+    case 'asking_amount':
+      return <AskAmount phase={phase} flow={flow} />
+    case 'overpaid':
+      return <TooMuch phase={phase} flow={flow} />
     case 'choosing': {
       const { choice, listen } = phase
       return (
         <>
           <Heard text={choice.transcript} />
           <p className="sheet-title">Which {choice.candidates[0]?.name}?</p>
-          <ul className="picks">
+          <ul className={`picks${listen === 'tap' ? ' tap-now' : ''}`}>
             {choice.candidates.map((c) => {
               const balance = findCustomer(c.id)?.balance
               return (
@@ -298,7 +363,7 @@ export function Result({ phase, flow, onType }: { phase: Phase; flow: VoiceFlow;
               )
             })}
           </ul>
-          <ListenLine listen={listen} ms={CHOOSE_MS} flow={flow} ask="Say which one, or tap" />
+          <ListenLine listen={listen} flow={flow} ask="Say which one, or tap" />
         </>
       )
     }
@@ -313,7 +378,7 @@ export function Result({ phase, flow, onType }: { phase: Phase; flow: VoiceFlow;
           ) : (
             <>
               <p className={`big ${balance > 0 ? 'due' : 'got'}`} aria-hidden="true">
-                <span>{balance > 0 ? 'Owes you' : balance < 0 ? 'Paid in advance' : 'Owes nothing'}</span>{' '}
+                <span>{balance > 0 ? 'Owes you' : balance < 0 ? 'Has credit' : 'Owes nothing'}</span>{' '}
                 {balance !== 0 && <Money value={balance} />}
               </p>
               <p className="sr-only">{owes(customer, balance)}</p>

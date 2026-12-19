@@ -1,5 +1,5 @@
 import { rupees } from './format'
-import type { Action, CustomerRef, TargetEntry } from './types'
+import type { Action, CustomerRef, EntryType, Expect, TargetEntry } from './types'
 
 /**
  * Everything the app says about an entry, in English, built from the fields the API returns. It
@@ -9,6 +9,13 @@ import type { Action, CustomerRef, TargetEntry } from './types'
 const plain = (n: number) => `${n} ${n === 1 ? 'rupee' : 'rupees'}`
 
 type Person = Pick<CustomerRef, 'name' | 'description'>
+/** Nobody says everything the same way each time. Each card moves this on by one. */
+let turn = 0
+export const nextTurn = () => {
+  turn += 1
+}
+export const vary = (options: string[]) => options[turn % options.length]!
+
 /** The description is only there when the name alone is not enough. See `spokenAs`. */
 const who = (c: Person) => (c.description ? `${c.name}, ${c.description},` : c.name)
 
@@ -34,7 +41,7 @@ export function readback({ action, customer, amount, target, note = '' }: Said):
     case 'credit': {
       // A long note would make the sentence hard to follow.
       const of = note && note.split(/\s+/).length <= 3 ? ` of ${note}` : ''
-      return `Got it. ${who(customer)} took ${now}${of} on credit. Shall I save it?`
+      return `${vary(['Got it.', 'Okay.', 'Alright.'])} ${who(customer)} took ${now}${of} on credit. Shall I save it?`
     }
     case 'payment':
       return `Okay, ${who(customer)} paid back ${now}. Save it?`
@@ -63,7 +70,7 @@ export function readbackAll(lines: Line[]): string {
     const again = i > 0 && who(lines[i - 1]!.customer) === who(line.customer)
     return again ? did(line, !line.note) : `${who(line.customer)} ${did(line, false)}`
   })
-  return `Got it. ${said.slice(0, -1).join(', ')} and ${said.at(-1)}. Shall I save it?`
+  return `${vary(['Got it.', 'Okay.', 'Alright.'])} ${said.slice(0, -1).join(', ')} and ${said.at(-1)}. Shall I save it?`
 }
 
 const PLACE = /\b(block|floor|building|flat|gali|road|colony|nagar|ghar|shop|dukaan|dukan)\b/i
@@ -100,7 +107,7 @@ export const saveToOwner = (name: string, amount: number) =>
 
 export const savedNow = (customer: Person, balance: number) =>
   balance > 0 ? `Done. ${who(customer)} owes ${plain(balance)} now.`
-  : balance < 0 ? `Done. ${who(customer)} has paid ${plain(-balance)} in advance.`
+  : balance < 0 ? `Done. ${who(customer)} has ${plain(-balance)} of credit.`
   : `Done. ${settled(customer)}`
 
 export const allSaved = 'Done. All saved.'
@@ -109,14 +116,25 @@ const settled = (c: Person) => (c.description ? `${who(c)} is all settled.` : `$
 
 export function owes(customer: Person, balance: number): string {
   if (balance > 0) return `${who(customer)} owes ${plain(balance)} in total.`
-  if (balance < 0) return `${who(customer)} has paid ${plain(-balance)} in advance.`
+  if (balance < 0) return `${who(customer)} has ${plain(-balance)} of credit.`
   return settled(customer)
 }
 
-/** Paid more than was due. */
-export const advance = (customer: Person, due: number, extra: number) =>
-  due > 0 ? `${who(customer)} only owed ${due}. Keep the extra ${plain(extra)} as advance?`
-  : `${who(customer)} owes nothing. Keep ${plain(extra)} as advance?`
+export const howMuch = (name: string, action: EntryType) =>
+  `How much did ${name} ${action === 'credit' ? 'take' : 'give'}?`
+
+/** Gave more than was due. */
+export const overpaid = (customer: Person, due: number, gave: number, extra: number) =>
+  due > 0 ? `${who(customer)} owed ${due} and gave ${gave}. Did you give ${extra} back?`
+  : `${who(customer)} owes nothing, and gave ${gave}. Did you give it back?`
+
+export const keepIt = (extra: number) => `Okay. Shall I keep ${plain(extra)} for next time?`
+
+/** Asked once more when an answer was not understood. */
+export const again: Record<Expect, string> = {
+  yes_no: 'Sorry, yes or no?', amount: 'Sorry, how many rupees?', customer_choice: 'Sorry, which one?',
+  overpay_choice: 'Sorry, did you give it back?',
+}
 
 export const unclear = 'Sorry, I missed that. Could you say it once more?'
 

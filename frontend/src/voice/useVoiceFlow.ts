@@ -1,18 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, IS_MOCK, type ApiErrorKind } from '../api'
 import { MicError, startRecording, stopPlayback, unlockAudio, type Clip, type MicErrorKind, type Recording } from '../audio'
+import { inWords, linesOf, overpaid, signed, withoutExtra, type Draft, type Over } from '../lib/draft'
 import { languageOf, type Lang } from '../lib/lang'
-import { readAmount, readChoice, readYesNo } from '../lib/read'
-import { say } from '../lib/say'
+import { readAmount, readAmountAnswer, readChoice, readOverpay, readYesNo } from '../lib/read'
+import { prepare, say } from '../lib/say'
 import { normalizePhone, showPhone } from '../lib/phone'
-import { rupees } from '../lib/format'
 import { problems } from '../lib/problems'
 import { errorKind, type SavedMark } from '../lib/shop'
-import { spokenAs } from '../lib/sentences'
+import { nextTurn, spokenAs } from '../lib/sentences'
 import { speech } from '../lib/speech'
 import { mark, timeFrom } from '../lib/timing'
 import type {
-  Action, Candidate, ChoiceResponse, CustomerRef, EntryType, ExtraEntry, LedgerCustomer, SayResponse, TargetEntry, Turn,
+  Action, Candidate, ChoiceResponse, CustomerRef, EntryType, Expect, ExtraEntry, LedgerCustomer, SayResponse, Turn,
 } from '../lib/types'
 import { streamClient } from './stream-client'
 
@@ -22,13 +22,15 @@ const WHISPER = import.meta.env.VITE_STT !== 'transcribe'
 const MAX_RECORD_MS = 15_000
 /** How long a silence ends a sentence, and an answer. */
 const SENTENCE_QUIET_MS = 1_200
-const ANSWER_QUIET_MS = 800
+const ANSWER_QUIET_MS = 650
+/** An answer can be one short word, like "das". */
+const ANSWER_WORD_MS = 80
 /** Live words can still change, so a yes has to stand this long before it counts. */
 const SURE_MS = 450
 /** How long to wait for the last live words. */
 const LIVE_END_MS = 8_000
-export const YESNO_MS = 4_000
-export const CHOOSE_MS = 5_000
+/** The longest the mic stays open for an answer. */
+export const ANSWER_MS = 4_000
 /** Long enough for the check mark to draw itself. The toast carries on after it. */
 const SAVED_MS = 1_150
 const VOICE_ANSWER_TRIES = 2
@@ -37,24 +39,19 @@ const REMEMBERED = 4
 const REMEMBERED_MS = 10 * 60_000
 /** After this many questions in a row, the mic no longer opens by itself. */
 const QUESTIONS_IN_A_ROW = 2
+/** How long "he" and "usne" still mean the same customer. */
+const FOCUS_MS = 2 * 60_000
+/** Longer than this is a new sentence, not the answer to a question. */
+const ANSWER_WORDS = 5
 
-/** What will be written once the shopkeeper says yes. */
-export interface Draft {
-  action: Action
-  customer: CustomerRef
-  amount: number | null
+/** An entry that is only missing its amount. */
+export interface Need {
+  action: EntryType
+  customer: CustomerRef | null
+  newName: string
+  newAbout: string
   note: string
   transcript: string
-  target: TargetEntry | null
-  balanceAfter: number | null
-  /** Other entries from the same sentence. They are saved together. */
-  more: ExtraEntry[]
-  /** The same for every try, so nothing is written twice. */
-  requestId: string
-  lang: Lang
-  text: string
-  /** Something the shopkeeper should know before saying yes. */
-  notice?: string
 }
 
 export interface NewDraft {
@@ -79,7 +76,8 @@ export interface NewDraft {
 }
 
 /** The spoken-answer step that runs alongside the buttons on a card. */
-export type Listen = 'speaking' | 'listening' | 'thinking' | 'retry' | 'off'
+/** `tap` is after two answers that were not understood: the buttons are then pointed out. */
+export type Listen = 'speaking' | 'listening' | 'thinking' | 'retry' | 'tap' | 'off'
 
 export type FlowError = ApiErrorKind | MicErrorKind | 'unsure'
 
@@ -93,6 +91,9 @@ export type Phase =
   | { name: 'confirming'; draft: Draft; listen: Listen }
   | { name: 'choosing'; choice: ChoiceResponse; lang: Lang; text: string; listen: Listen }
   | { name: 'confirming_new'; draft: NewDraft; listen: Listen }
+  | { name: 'asking_amount'; need: Need; lang: Lang; title: string; text: string; listen: Listen }
+  /** `asked` is the question now open: did you give it back, or shall I keep it. */
+  | { name: 'overpaid'; draft: Draft; over: Over; asked: 'back' | 'keep'; title: string; text: string; listen: Listen }
   | { name: 'answering'; customer: CustomerRef; balance: number | null; text: string; transcript: string }
   | { name: 'saying'; said: SayResponse }
   | { name: 'unclear'; transcript: string }
@@ -108,37 +109,6 @@ const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).sli
 const worded = (d: NewDraft): NewDraft => ({
   ...d, text: d.asking ? speech(d.lang).askPhone(d.name) : speech(d.lang).newCustomer(d.name, [d, ...d.more]),
 })
-
-/** Every entry in a draft, each with its customer. */
-const linesOf = (d: Pick<Draft, 'action' | 'customer' | 'amount' | 'note' | 'more'>) => [
-  { action: d.action as EntryType, customer: d.customer, amount: d.amount ?? 0, note: d.note },
-  ...d.more.map((m) => ({ ...m, customer: m.customer ?? d.customer })),
-]
-
-/** The first customer in a draft who would have paid more than they owed, and by how much. */
-function overpaid(d: Draft): { customer: CustomerRef; due: number; extra: number } | null {
-  if (/\badvan[cs]e?\b|एडवांस|अडवांस/i.test(d.transcript)) return null
-  const lines = [
-    { customer: d.customer, after: d.balanceAfter, action: d.action, amount: d.amount ?? 0 },
-    ...d.more.filter((m) => m.customer).map((m) => (
-      { customer: m.customer!, after: m.balance_after ?? null, action: m.action as Action, amount: m.amount })),
-  ]
-  const over = lines.find((l) => l.after !== null && l.after < 0
-    && (l.action === 'payment' || d.more.some((m) => m.action === 'payment')))
-  if (!over) return null
-  const due = over.action === 'payment' ? Math.max(0, over.after! + over.amount) : 0
-  return { customer: over.customer, due, extra: -over.after! }
-}
-
-/** An entry in a few words, for the assistant's memory. */
-function inWords(d: Draft): string {
-  const at = (c: CustomerRef) => `${c.name} [${c.id}]`
-  if (d.action === 'cancel_last') return `cancel the ${d.target?.type ?? 'entry'} of ${d.target?.amount ?? ''} for ${at(d.customer)}`
-  if (d.action === 'change_amount') return `change the entry of ${d.target?.amount ?? ''} to ${d.amount} for ${at(d.customer)}`
-  return linesOf(d).map((l) => `${l.action} ${l.amount}${l.note ? ` (${l.note})` : ''} for ${at(l.customer)}`).join('; ')
-}
-
-const signed = (action: Action, amount: number) => (action === 'payment' ? -amount : amount)
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
@@ -161,13 +131,13 @@ interface Heard {
 }
 
 /** Whisper first. Without it, the live words. Without those, the slower Transcribe job. */
-async function wordsOf(clip: Clip, live: Live, hint?: string): Promise<Heard> {
+async function wordsOf(clip: Clip, live: Live, expect?: Expect, hint?: string): Promise<Heard> {
   const heardLive = live.end()
   const spoke = clip.spoke || IS_MOCK
   let asked = false
   if (WHISPER && spoke) {
     try {
-      const { transcript, language } = await api.whisper(clip.blob, clip.ext, hint)
+      const { transcript, language } = await api.whisper(clip.blob, clip.ext, expect, hint)
       mark('words from Whisper')
       if (transcript) return { text: transcript, language }
       asked = true
@@ -176,7 +146,8 @@ async function wordsOf(clip: Clip, live: Live, hint?: string): Promise<Heard> {
     }
   }
   const text = await heardLive
-  if (text || asked || !spoke) {
+  // A Transcribe job is too slow for an answer. Asking again is quicker.
+  if (text || asked || !spoke || expect) {
     mark('live words')
     return { text, language: '' }
   }
@@ -200,6 +171,8 @@ export function useVoiceFlow(
   onLost: (name: string, kind: FlowError) => void,
 ) {
   const [phase, setPhaseState] = useState<Phase>({ name: 'idle' })
+  const [focus, setFocus] = useState<CustomerRef | null>(null)
+  const current = useRef<{ id: string; timer: ReturnType<typeof setTimeout> } | null>(null)
   const phaseRef = useRef<Phase>(phase)
   const run = useRef(0)
   const recording = useRef<Recording | undefined>(undefined)
@@ -214,6 +187,12 @@ export function useVoiceFlow(
       setPhaseState(next)
     }
     const alive = (id: number) => run.current === id
+    /** Who the talk is about, until someone else is named or two minutes have passed. */
+    const focusOn = (customer: CustomerRef | null) => {
+      clearTimeout(current.current?.timer)
+      current.current = customer && { id: customer.id, timer: setTimeout(() => focusOn(null), FOCUS_MS) }
+      setFocus(customer)
+    }
     const lookUp = (customerId: string) => everyone.current.find((c) => c.customer_id === customerId)
     /** How a customer is called aloud. Their Hindi name is used in a Hindi sentence. */
     const called = (customer: CustomerRef, lang: Lang) => {
@@ -251,7 +230,7 @@ export function useVoiceFlow(
     const cancel = () => {
       const p = phaseRef.current
       if (p.name === 'confirming') settle(`NOT SAVED, the shopkeeper said no: ${inWords(p.draft)}`)
-      else if (p.name === 'confirming_new' || p.name === 'choosing') settle('NOT SAVED, the shopkeeper said no')
+      else if ('listen' in p) settle('NOT SAVED, the shopkeeper said no')
       begin()
       setPhase({ name: 'idle' })
     }
@@ -266,23 +245,23 @@ export function useVoiceFlow(
     /** The words a draft is read back with. */
     const spoken = (d: Draft) => {
       const lines = linesOf(d).map((line) => ({ ...line, customer: called(line.customer, d.lang) }))
-      const over = overpaid(d)
-      if (over && lines.length === 1) return speech(d.lang).advance(called(over.customer, d.lang), over.due, over.extra)
       return lines.length > 1 ? speech(d.lang).readbackAll(lines)
         : speech(d.lang).readback({ ...d, customer: called(d.customer, d.lang) })
     }
-    /** Says so on the card when more is paid than was due. */
-    const noticed = (d: Draft): Draft => {
-      const over = overpaid(d)
-      const notice = over ? `${over.customer.name} ${over.due ? `owes only ${rupees(over.due)}` : 'owes nothing'}. ${rupees(over.extra)} will be kept as advance.` : undefined
-      return { ...d, notice }
+    /** The card for a finished draft: check it, or first decide about the money that is too much. */
+    const cardFor = (draft: Draft, listen: Listen): CardPhase => {
+      const over = overpaid(draft)
+      if (!over) return { name: 'confirming', draft, listen }
+      const { customer, due, gave, extra } = over
+      const ask = (lang: Lang) => speech(lang).overpaid(called(customer, lang), due, gave, extra)
+      return { name: 'overpaid', draft, over, asked: 'back', title: ask('en'), text: ask(draft.lang), listen }
     }
 
     /** Opens the mic. Recording ends by itself at a silence, at `ms`, or when a new run begins. */
     const open = async (
-      id: number, ms: number, quietMs: number, partial: (text: string) => void, final = partial,
+      id: number, ms: number, quietMs: number, partial: (text: string) => void, final = partial, wordMs?: number,
     ) => {
-      const rec = await startRecording(ms, quietMs)
+      const rec = await startRecording(ms, quietMs, wordMs)
       const live = liveWords(rec.mic, partial, final)
       if (!alive(id)) {
         rec.stop()
@@ -294,13 +273,14 @@ export function useVoiceFlow(
     }
 
     /**
-     * Listens for a spoken answer. Failures here are quiet: the buttons always still work.
+     * Listens for a spoken answer, twice at most. Every try is heard on its own. Failures here are
+     * quiet: the buttons always still work.
      * @param plain what to do about these words, if the app can tell by itself
-     * @param ask the same, but with the AI
+     * @param ask for words it cannot tell
      */
     const listenFor = async (
-      id: number, ms: number, plain: (heard: string) => (() => void) | null,
-      ask: (heard: Heard) => Promise<(() => void) | null>, hint?: string,
+      id: number, expect: Expect, lang: Lang, plain: (heard: string) => (() => void) | null,
+      ask?: (heard: Heard) => Promise<(() => void) | null>, hint?: string,
     ) => {
       let sure: ReturnType<typeof setTimeout> | undefined
       const act = (go: () => void) => {
@@ -311,60 +291,98 @@ export function useVoiceFlow(
       }
       const show = (heard: string) => {
         clearTimeout(sure)
-        const go = alive(id) && plain(heard)
+        // "do" may still become "do sau", so an amount waits for the whole clip.
+        const go = expect !== 'amount' && alive(id) && plain(heard)
         if (go) sure = setTimeout(() => act(go), SURE_MS)
       }
       try {
-        for (let attempt = 0; attempt < VOICE_ANSWER_TRIES; attempt++) {
-          const mic = await open(id, ms, ANSWER_QUIET_MS, show)
+        for (let attempt = 1; attempt <= VOICE_ANSWER_TRIES; attempt++) {
+          const mic = await open(id, ANSWER_MS, ANSWER_QUIET_MS, show, show, ANSWER_WORD_MS)
           if (!mic) return
           setListen(id, 'listening')
           const clip = await mic.rec.done
           if (!alive(id)) return void mic.live.end()
-          timeFrom('answer: mic stopped')
+          timeFrom(`${expect} answer: mic stopped`)
           setListen(id, 'thinking')
-          const heard = await wordsOf(clip, mic.live, hint)
+          const heard = await wordsOf(clip, mic.live, expect, hint)
           if (!alive(id)) return
-          const go = plain(heard.text) ?? (heard.text.trim() ? await ask(heard) : null)
+          const go = plain(heard.text) ?? (heard.text.trim() && ask ? await ask(heard) : null)
           if (go) return act(go)
-          if (!alive(id)) return
+          if (!alive(id) || attempt === VOICE_ANSWER_TRIES) break
           setListen(id, 'retry')
-          await pause(1200)
+          await say(speech(lang).again[expect], () => alive(id), undefined, lang)
           if (!alive(id)) return
         }
       } catch {
         // Keep the card, drop the voice step.
+        return setListen(id, 'off')
       }
-      setListen(id, 'off')
+      setListen(id, 'tap')
     }
 
-    const listenYesNo = (id: number, card: Exclude<CardPhase, { name: 'choosing' }>) => {
+    /** Not an answer but a new sentence, like "no, it was Sunita". The card comes back if it makes no sense. */
+    const asSentence = (card: CardPhase, heard: Heard) => () => {
+      const next = begin()
+      understand(next, heard, true, card).catch(() => {
+        if (alive(next)) setPhase({ ...card, listen: 'tap' })
+      })
+    }
+    const isSentence = (heard: string) => heard.trim().split(/\s+/).length > ANSWER_WORDS
+
+    const listenYesNo = (id: number, card: Extract<CardPhase, { name: 'confirming' | 'confirming_new' }>) => {
       const { draft } = card
-      const { action } = draft
       const onCard = [draft.amount, ...draft.more.map((m) => m.amount), 'target' in draft ? draft.target?.amount : null]
       /** "No, make it 70" is a correction, not a plain no. */
       const corrects = (heard: string) => {
         const amount = readAmount(heard)
         return amount !== null && !onCard.includes(amount)
       }
-      const then = (status: 'yes' | 'no' | 'unclear') => (status === 'yes' ? accept : status === 'no' ? cancel : null)
       return listenFor(
-        id, YESNO_MS, (heard) => (corrects(heard) ? null : then(readYesNo(heard, action).status)),
-        async (heard) => {
-          if (corrects(heard.text)) {
-            return () => {
-              const next = begin()
-              understand(next, heard, true, card).catch(() => {
-                if (alive(next)) setPhase({ ...card, listen: 'off' })
-              })
-            }
-          }
-          return then((await api.interpretYesNo(heard.text)).status)
+        id, 'yes_no', draft.lang,
+        (heard) => {
+          if (corrects(heard)) return null
+          const { status } = readYesNo(heard, draft.action)
+          return status === 'yes' ? accept : status === 'no' ? cancel : null
         },
+        async (heard) => (corrects(heard.text) || isSentence(heard.text) ? asSentence(card, heard) : null),
       )
     }
 
-    const listenChoice = (id: number, choice: ChoiceResponse) => {
+    const listenAmount = (id: number, card: Extract<CardPhase, { name: 'asking_amount' }>) => {
+      const { customer, action } = card.need
+      return listenFor(
+        id, 'amount', card.lang,
+        (heard) => {
+          if (isSentence(heard)) return null
+          const amount = readAmountAnswer(heard)
+          const all = action === 'payment' && customer ? lookUp(customer.id)?.balance ?? 0 : 0
+          if (amount === 'all') return all > 0 ? () => fillAmount(all, true) : null
+          if (amount !== null) return () => fillAmount(amount, true)
+          return readYesNo(heard, action).status === 'no' ? cancel : null
+        },
+        async (heard) => (isSentence(heard.text) ? asSentence(card, heard) : null),
+      )
+    }
+
+    const listenOverpaid = (id: number, card: Extract<CardPhase, { name: 'overpaid' }>) => {
+      const { gave, extra, due } = card.over
+      return listenFor(
+        id, 'overpay_choice', card.draft.lang,
+        (heard) => {
+          const amount = readAmount(heard)
+          if (amount !== null && ![gave, extra, due].includes(amount)) return null
+          const said = readOverpay(heard)
+          if (!said) return null
+          if (said === 'no') return card.asked === 'keep' ? cancel : askToKeep
+          const what = said === 'yes' ? card.asked : said
+          return () => handleExtra(what, true)
+        },
+        async (heard) => (readAmount(heard.text) !== null || isSentence(heard.text) ? asSentence(card, heard) : null),
+      )
+    }
+
+    const listenChoice = (id: number, card: Extract<CardPhase, { name: 'choosing' }>) => {
+      const { choice, lang } = card
       const refs = choice.candidates.map(({ id: cid, name, description }) => (
         { id: cid, name, description, balance: lookUp(cid)?.balance }))
       const known = refs.map((c) => ({ ...c, description_hi: lookUp(c.id)?.description_hi }))
@@ -373,23 +391,36 @@ export function useVoiceFlow(
         return picked ? () => pick(picked, true) : null
       }
       return listenFor(
-        id, CHOOSE_MS, (heard) => then(readChoice(heard, known)),
+        id, 'customer_choice', lang,
+        (heard) => then(readChoice(heard, known)) ?? (readYesNo(heard, 'credit').status === 'no' ? cancel : null),
         async (heard) => then(await api.interpretChoice(heard.text, refs)),
-        refs.map((c) => `${c.name}, ${c.description}`).join('. '),
+        known.map((c) => [c.name, c.description, c.balance].filter(Boolean).join(', ')).join('. '),
       )
     }
 
-    const answerByVoice = (id: number, card: CardPhase) =>
-      card.name === 'choosing' ? listenChoice(id, card.choice) : listenYesNo(id, card)
+    const answerByVoice = (id: number, card: CardPhase) => {
+      switch (card.name) {
+        case 'choosing': return listenChoice(id, card)
+        case 'asking_amount': return listenAmount(id, card)
+        case 'overpaid': return listenOverpaid(id, card)
+        default: return listenYesNo(id, card)
+      }
+    }
 
     /** Shows a card, reads it aloud, then listens (only if the shopkeeper was speaking). */
     const present = async (id: number, card: CardPhase, byVoice: boolean) => {
       setPhase(card)
       mark('card shown')
-      if (card.name === 'choosing') {
+      if (card.name === 'choosing' || card.name === 'asking_amount') {
         await say(card.text, () => alive(id), undefined, card.lang)
+      } else if (card.name === 'overpaid') {
+        await say(card.text, () => alive(id), called(card.over.customer, card.draft.lang).name, card.draft.lang)
       } else {
         const { draft, name } = card
+        if (name === 'confirming' && draft.balanceAfter !== null) {
+          // Fetched now, so it can be heard the moment it is saved.
+          void prepare(savedLine(draft), called(draft.customer, draft.lang).name, draft.lang).catch(() => {})
+        }
         const first = name === 'confirming' ? called(draft.customer, draft.lang).name : draft.name
         await say(draft.text, () => alive(id), first, draft.lang)
       }
@@ -397,6 +428,14 @@ export function useVoiceFlow(
       // A phone number is typed, so there is no yes or no to listen for.
       if (byVoice && !(card.name === 'confirming_new' && card.draft.asking)) await answerByVoice(id, card)
       else setListen(id, 'off')
+    }
+
+    /** Asks only for the amount. The rest is already known. */
+    const askAmount = (id: number, need: Need, lang: Lang, byVoice: boolean, reply?: string) => {
+      const ask = (l: Lang) => speech(l).howMuch(need.customer ? called(need.customer, l).name : need.newName, need.action)
+      return present(id, {
+        name: 'asking_amount', need, lang, title: ask('en'), text: reply ?? ask(lang), listen: 'speaking',
+      }, byVoice)
     }
 
     const showAnswer = async (
@@ -434,25 +473,29 @@ export function useVoiceFlow(
       setPhase({ name: 'interpreting', transcript })
       const r = await api.interpret(transcript, {
         customers: everyone.current, language, history: memory.map(({ said, did }) => ({ said, did })),
+        focus: current.current?.id,
       })
       mark('understood')
       if (!alive(id)) return
       const lang = r.lang ?? languageOf(transcript, language)
       lastLang = lang
       if (card && r.status === 'unclear') {
-        setPhase({ ...card, listen: 'off' })
+        setPhase({ ...card, listen: 'tap' })
         return
       }
+      nextTurn()
       settle('NOT SAVED, corrected in the next turn')
       switch (r.status) {
         case 'ready': {
-          const draft = noticed({
+          const draft: Draft = {
             action: r.action, customer: r.customer, amount: r.amount, note: r.note, transcript: r.transcript,
             target: r.target_entry, balanceAfter: r.balance_after, more: r.more ?? [], requestId: newId(), lang, text: '',
-          })
+          }
+          const people = new Set(linesOf(draft).map((line) => line.customer.id))
+          focusOn(people.size > 1 ? null : r.customer)
           remember(transcript, `WAITING FOR YES: ${inWords(draft)}`)
-          draft.text = r.reply && !draft.notice ? r.reply : spoken(draft)
-          return present(id, { name: 'confirming', draft, listen: 'speaking' }, byVoice)
+          draft.text = r.reply ?? spoken(draft)
+          return present(id, cardFor(draft, 'speaking'), byVoice)
         }
         case 'needs_choice':
           {
@@ -461,6 +504,16 @@ export function useVoiceFlow(
           const what = `${r.action} ${r.amount ?? ''}${r.note ? ` (${r.note})` : ''}`
           remember(transcript, `ASKED: "${text}" for ${what}, one of ${r.candidates.map((c) => `${c.description} [${c.id}]`).join(' or ')}`)
           return present(id, { name: 'choosing', choice: r, lang, text, listen: 'speaking' }, byVoice)
+        }
+        case 'needs_amount': {
+          const need: Need = {
+            action: r.action, customer: r.customer, newName: r.new_customer_name ?? '',
+            newAbout: r.new_customer_description ?? '', note: r.note, transcript,
+          }
+          if (r.customer) focusOn(r.customer)
+          const whose = r.customer ? `${r.customer.name} [${r.customer.id}]` : `a new customer, ${need.newName}`
+          remember(transcript, `ASKED: "${r.text}" for a ${r.action}${r.note ? ` (${r.note})` : ''} of ${whose}`)
+          return askAmount(id, need, lang, byVoice, r.reply)
         }
         case 'needs_new_customer': {
           const spoken = normalizePhone(r.new_customer_phone ?? '')
@@ -473,6 +526,7 @@ export function useVoiceFlow(
           return present(id, { name: 'confirming_new', draft, listen: 'speaking' }, byVoice)
         }
         case 'answer':
+          focusOn(r.customer)
           remember(transcript, `ANSWERED: ${r.customer.name} [${r.customer.id}] owes ${r.balance}`)
           return showAnswer(id, {
             customer: r.customer, balance: r.balance, transcript: r.transcript,
@@ -539,6 +593,8 @@ export function useVoiceFlow(
       const { action, note, transcript } = choice
       const amount = c.amount ?? choice.amount
       const customer = { id: c.id, name: c.name, description: c.description }
+      focusOn(customer)
+      nextTurn()
       if (action === 'query_balance') {
         const balance = lookUp(c.id)?.balance ?? null
         remember(`(chose ${c.name}, ${c.description})`, `ANSWERED: ${c.name} [${c.id}] owes ${balance ?? 'unknown'}`)
@@ -547,14 +603,68 @@ export function useVoiceFlow(
         }, lang)
         return
       }
-      const draft = noticed({
+      if (amount === null && (action === 'credit' || action === 'payment') && !choice.more?.length) {
+        remember(`(chose ${c.name}, ${c.description})`, `ASKED: how much, for a ${action} of ${c.name} [${c.id}]`)
+        void askAmount(id, { action, customer, newName: '', newAbout: '', note, transcript }, lang, byVoice)
+        return
+      }
+      const draft: Draft = {
         action, customer, amount, note, transcript,
         target: c.target_entry ?? null, balanceAfter: c.balance_after ?? null,
         more: choice.more ?? [], requestId: newId(), lang, text: '',
-      })
+      }
       remember(`(chose ${c.name}, ${c.description})`, `WAITING FOR YES: ${inWords(draft)}`)
       draft.text = spoken(draft)
-      void present(id, { name: 'confirming', draft, listen: 'speaking' }, byVoice)
+      void present(id, cardFor(draft, 'speaking'), byVoice)
+    }
+
+    /** The missing amount, said or typed. */
+    const fillAmount = (amount: number, byVoice = false) => {
+      const p = phaseRef.current
+      if (p.name !== 'asking_amount') return
+      const id = begin()
+      nextTurn()
+      const { need: { action, customer, newName, newAbout, note, transcript }, lang } = p
+      const same = { action, amount, note, transcript, more: [], requestId: newId(), lang, text: '' }
+      if (!customer) {
+        remember(`${amount}`, `WAITING FOR YES: ${action} ${amount} for a new customer, ${newName}`)
+        const draft = worded({ ...same, name: newName, description: newAbout, phone: '', asking: true })
+        void present(id, { name: 'confirming_new', draft, listen: 'speaking' }, byVoice)
+        return
+      }
+      const balance = lookUp(customer.id)?.balance
+      const draft: Draft = {
+        ...same, customer, target: null, balanceAfter: balance === undefined ? null : balance + signed(action, amount),
+      }
+      remember(`${amount}`, `WAITING FOR YES: ${inWords(draft)}`)
+      draft.text = spoken(draft)
+      void present(id, cardFor(draft, 'speaking'), byVoice)
+    }
+
+    /** "No, I did not give it back." Nothing is written down on a plain no, so this asks the other way round. */
+    const askToKeep = () => {
+      const p = phaseRef.current
+      if (p.name !== 'overpaid') return
+      const ask = (lang: Lang) => speech(lang).keepIt(p.over.extra)
+      void present(begin(), { ...p, asked: 'keep', title: ask('en'), text: ask(p.draft.lang), listen: 'speaking' }, true)
+    }
+
+    /** The extra money was handed back, or stays with the shop for next time. Either way it is saved at once. */
+    const handleExtra = (what: 'back' | 'keep', byVoice = false) => {
+      const p = phaseRef.current
+      if (p.name !== 'overpaid') return
+      const { draft, over } = p
+      const next = what === 'keep' ? { ...draft, kept: [...(draft.kept ?? []), over.customer.id] } : withoutExtra(draft, over)
+      if (!next) {
+        settle(`NOT SAVED, ${over.customer.name} owed nothing and got the money back`)
+        begin()
+        setPhase({ name: 'idle' })
+        return
+      }
+      // Two people can both have given too much.
+      const card = cardFor(next, 'speaking')
+      if (card.name === 'overpaid') void present(begin(), card, byVoice)
+      else write(next.transcript, (id) => saveDraft(id, next))
     }
 
     const send = (d: Draft) => {
@@ -575,6 +685,11 @@ export function useVoiceFlow(
       })
     }
 
+    const savedLine = (d: Draft, balance = d.balanceAfter ?? 0) =>
+      (new Set(linesOf(d).map((line) => line.customer.id)).size > 1 ? speech(d.lang).allSaved
+        // By now it is clear which Ramesh it was.
+        : speech(d.lang).savedNow({ ...called(d.customer, d.lang), description: '' }, balance))
+
     /**
      * When the new balance is already known, it shows "Saved" at once and the save finishes behind it.
      * A save that fails takes that back, and is never sent again by itself.
@@ -582,13 +697,11 @@ export function useVoiceFlow(
      */
     const saveDraft = async (id: number, draft: Draft, first = '') => {
       timeFrom('confirmed')
-      const people = new Set(linesOf(draft).map((line) => line.customer.id))
       const turn = settle(`SAVED: ${inWords(draft)}`) ?? remember(draft.transcript, `SAVED: ${inWords(draft)}`)
       const show = (balance: number) => {
         setPhase({ name: 'saved', customer: draft.customer, balance, entries: draft.more.length + 1 })
         mark('shown as saved')
-        const done = people.size > 1 ? speech(draft.lang).allSaved : speech(draft.lang).savedNow(called(draft.customer, draft.lang), balance)
-        void say(`${first}${done}`, () => alive(id) && phaseRef.current.name !== 'error',
+        void say(`${first}${savedLine(draft, balance)}`, () => alive(id) && phaseRef.current.name !== 'error',
           called(draft.customer, draft.lang).name, draft.lang)
       }
       const saving = send(draft).then((saved) => {
@@ -661,6 +774,7 @@ export function useVoiceFlow(
         }
         draft.createdId = made.customer_id
       }
+      focusOn(customer)
       await saveDraft(
         id, { ...entry, customer, balanceAfter: known ? null : net, text: draft.text },
         known ? `${speech(draft.lang).already(customer.name)} ` : '',
@@ -710,8 +824,9 @@ export function useVoiceFlow(
       // Every running balance of this customer from here on moves along. With one customer it is all in the first.
       const moves = (i: number, id: string) => id === owner && i >= at
       const shared = draft.more.every((m) => !m.customer)
-      const next = noticed({
+      const next: Draft = {
         ...draft,
+        notice: undefined,
         ...(at ? {} : { action, amount }),
         balanceAfter: draft.balanceAfter !== null && (shared || moves(0, draft.customer.id))
           ? draft.balanceAfter + change : draft.balanceAfter,
@@ -721,9 +836,9 @@ export function useVoiceFlow(
           ...(m.customer && m.balance_after != null && moves(i + 1, m.customer.id)
             ? { balance_after: m.balance_after + change } : {}),
         })),
-      })
+      }
       settle(`WAITING FOR YES: ${inWords(next)}`)
-      setPhase({ name: 'confirming', listen: 'off', draft: { ...next, text: spoken(next) } })
+      setPhase(cardFor({ ...next, text: spoken(next) }, 'off'))
     }
     /** Changes what is written on the new customer card. */
     const fill = (changes: Partial<Pick<NewDraft, 'name' | 'description' | 'phone'>>) => {
@@ -743,13 +858,22 @@ export function useVoiceFlow(
     const replay = () => withCard((id, card) => present(id, { ...card, listen: 'speaking' }, false))
     const answer = () => withCard((id, card) => answerByVoice(id, card))
 
-    return { startMic, stopMic, submitText, pick, accept, cancel, replay, answer, hold, revise, fill }
+    /** The shopkeeper is talking about someone else now. */
+    const clearFocus = () => {
+      memory = []
+      focusOn(null)
+    }
+
+    return {
+      startMic, stopMic, submitText, pick, accept, cancel, replay, answer, hold, revise, fill, fillAmount, handleExtra, clearFocus,
+    }
   }, [onSaved, onLost])
 
   useEffect(
     () => () => {
       run.current += 1
       recording.current?.stop()
+      clearTimeout(current.current?.timer)
       stopPlayback()
     },
     [],
@@ -760,7 +884,7 @@ export function useVoiceFlow(
     if (phaseRef.current.name !== 'saving') actions.cancel()
   }, [actions])
 
-  return { phase, leave, ...actions }
+  return { phase, focus, leave, ...actions }
 }
 
 export type VoiceFlow = ReturnType<typeof useVoiceFlow>

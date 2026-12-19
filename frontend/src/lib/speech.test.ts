@@ -4,6 +4,7 @@ import { checked, readChoice } from './read'
 import { speech } from './speech'
 
 const priya = { name: 'प्रिया', description: '' }
+const deepak = { name: 'Deepak', description: '' }
 const sunita = { name: 'Sunita', description: '' }
 
 describe('the language to answer in', () => {
@@ -15,20 +16,27 @@ describe('the language to answer in', () => {
     ['Aslam udhaar do sau', 'Hindi', 'hinglish'],
     ['Kiran ka 100', 'telugu', 'en'],
   ])('%s', (text, heard, lang) => expect(languageOf(text, heard)).toBe(lang))
-  it('reads only Hindi letters with the Hindi voice', () =>
-    expect((['hi', 'en', 'hinglish'] as const).map(voiceOf)).toEqual(['hi-IN', 'en-IN', 'en-IN']))
+  it('says numbers in Hindi in a Hinglish sentence too', () =>
+    expect((['hi', 'en', 'hinglish'] as const).map(voiceOf)).toEqual(['hi-IN', 'en-IN', 'hi-IN']))
 })
 
 describe('sentences of our own in Hindi', () => {
   it.each([
-    [speech('hi').readback({ action: 'payment', customer: priya, amount: 180, target: null }), 'जी, प्रिया ने 180 रुपये वापस दिए। सेव कर दूँ?'],
+    [speech('hi').readback({ action: 'payment', customer: priya, amount: 180, target: null }), 'अच्छा जी, प्रिया ने 180 रुपये वापस दिए। सेव कर दूँ?'],
     [speech('hinglish').readback({ action: 'credit', customer: sunita, amount: 50, target: null, note: 'Lays' }),
-      'Haan ji, Sunita ne 50 rupaye ka Lays liya. Save kar doon?'],
+      'Achha ji, Sunita ne 50 rupaye ka Lays liya. Save kar doon?'],
     [speech('hinglish').readbackAll([
       { action: 'credit', customer: sunita, amount: 100 }, { action: 'payment', customer: sunita, amount: 50 },
-    ]), 'Haan ji, Sunita ne 100 rupaye ka udhaar liya aur 50 rupaye wapas diye. Save kar doon?'],
+    ]), 'Achha ji, Sunita ne 100 rupaye ka udhaar liya aur 50 rupaye wapas diye. Save kar doon?'],
     [speech('hi').savedNow(priya, 0), 'हो गया। प्रिया का हिसाब साफ है।'],
-    [speech('en').advance({ name: 'Deepak', description: '' }, 75, 25), 'Deepak only owed 75. Keep the extra 25 rupees as advance?'],
+    [speech('hinglish').readback({ action: 'credit', customer: sunita, amount: 150, target: null }),
+      'Achha ji, Sunita ne dedh sau rupaye ka udhaar liya. Save kar doon?'],
+    [speech('en').overpaid(deepak, 950, 1000, 50), 'Deepak owed 950 and gave 1000. Did you give 50 back?'],
+    [speech('hinglish').overpaid(deepak, 950, 1000, 50), 'Deepak ko 950 dene the, 1000 diye. 50 wapas diye?'],
+    [speech('en').overpaid(deepak, 0, 50, 50), 'Deepak owes nothing, and gave 50. Did you give it back?'],
+    [speech('en').howMuch('Kiran', 'credit'), 'How much did Kiran take?'],
+    [speech('hinglish').howMuch('Kiran', 'payment'), 'Kiran ne kitne diye?'],
+    [speech('hi').owes(priya, -50), 'प्रिया के 50 रुपये जमा हैं।'],
   ])('%s', (said, want) => expect(said).toBe(want))
 })
 

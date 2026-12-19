@@ -35,7 +35,7 @@ function Row({ c }: { c: LedgerCustomer }) {
         ) : (
           <span className="row-money">
             <Money value={c.balance} className={c.balance > 0 ? 'due' : 'got'} />
-            <small>{c.balance > 0 ? 'Will give' : 'Advance'}</small>
+            <small>{c.balance > 0 ? 'Will give' : 'Credit'}</small>
           </span>
         )}
       </NavLink>

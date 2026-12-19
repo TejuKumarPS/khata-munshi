@@ -160,7 +160,7 @@ function Report({ customer, entries }: { customer: LedgerCustomer; entries: Entr
     ['You gave', rupees(sum('credit')), 'due'],
     ['You got', rupees(sum('payment')), 'got'],
     ['Entries', String(live.length)],
-    [customer.balance < 0 ? 'Advance' : 'Balance', rupees(customer.balance)],
+    [customer.balance < 0 ? 'Credit' : 'Balance', rupees(customer.balance)],
   ]
   return (
     <>
