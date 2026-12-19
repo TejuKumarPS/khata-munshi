@@ -8,6 +8,9 @@ import type { Action, Candidate, ChoiceResponse, CustomerRef, EntryType, TargetE
 import { streamClient } from './stream-client'
 
 export const MAX_RECORD_MS = 15_000
+/** How long a silence ends a live recording, and how long to wait for its last words. */
+const STREAM_QUIET_MS = 1_300
+const STREAM_END_MS = 3_000
 export const YESNO_MS = 4_000
 export const CHOOSE_MS = 5_000
 /** Long enough for the check mark to draw itself. The toast carries on after it. */
@@ -86,6 +89,7 @@ export function useVoiceFlow(
   const run = useRef(0)
   const recording = useRef<Recording | undefined>(undefined)
   const streaming = useRef(false)
+  const endStream = useRef(() => {})
   const lookUp = useRef(balanceOf)
   useEffect(() => {
     lookUp.current = balanceOf
@@ -252,30 +256,50 @@ export function useVoiceFlow(
 
     /** Live words while speaking. Returns false when the batch flow has to take over. */
     const runStream = async (id: number): Promise<boolean> => {
-      const client = streamClient()
-      if (!client) return false
-      try {
-        const { startStream } = await client
-        let finalText = ''
-        await startStream(
-          (partial) => {
-            if (alive(id) && phaseRef.current.name === 'recording') setPhase({ name: 'recording', partial })
-          },
-          (text) => {
-            finalText = text
-            if (!alive(id) || !streaming.current) return
-            streaming.current = false
-            understand(id, finalText, true).catch((cause: unknown) => fail(id, flowError(cause)))
-          },
-        )
-        if (!alive(id)) return true
-        streaming.current = true
-        setPhase({ name: 'recording', partial: '' })
-        return true
-      } catch {
+      const loading = streamClient()
+      if (!loading) return false
+      let heard = ''
+      let quiet: ReturnType<typeof setTimeout> | undefined
+      const on = () => alive(id) && streaming.current
+      const hangUp = async () => {
+        // Turns the mic off. The last words can take a moment, but a lost reply must not hold up the app.
+        await Promise.race([loading.then((s) => s.stopStream()).catch(() => {}), pause(STREAM_END_MS)])
+      }
+      /** Ends the recording once, whoever asks first: a silence, the stop button or the time limit. */
+      const finish = async () => {
+        if (!on()) return
         streaming.current = false
+        clearTimeout(quiet)
+        setPhase({ name: 'transcribing' })
+        await hangUp()
+        if (alive(id)) await understand(id, heard, true)
+      }
+      const end = () => void finish().catch((cause: unknown) => fail(id, flowError(cause)))
+      const show = (text: string) => {
+        heard = text
+        clearTimeout(quiet)
+        if (on()) setPhase({ name: 'recording', partial: text })
+      }
+      try {
+        const { startStream } = await loading
+        await startStream(show, (text) => {
+          show(text)
+          // Transcribe also ends a piece at a short pause, so wait in case there is more.
+          quiet = setTimeout(end, STREAM_QUIET_MS)
+        })
+      } catch {
+        await hangUp()
         return false
       }
+      if (!alive(id)) {
+        if (!streaming.current) await hangUp()
+        return true
+      }
+      streaming.current = true
+      endStream.current = end
+      setTimeout(end, MAX_RECORD_MS)
+      setPhase({ name: 'recording', partial: heard })
+      return true
     }
 
     const startMic = () => {
@@ -294,9 +318,8 @@ export function useVoiceFlow(
     }
 
     const stopMic = () => {
-      if (streaming.current) {
-        void streamClient()?.then((s) => s.stopStream()).catch(() => startMic())
-      } else if (recording.current) recording.current.stop()
+      if (streaming.current) endStream.current()
+      else if (recording.current) recording.current.stop()
       else cancel()
     }
 
