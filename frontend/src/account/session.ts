@@ -3,14 +3,15 @@ import { SHOP } from '../lib/format'
 
 /**
  * Login with an Amazon Cognito user pool, over its public HTTPS API.
- * It switches on when VITE_COGNITO_CLIENT_ID is set. Without it there is one demo login, checked in the
- * browser. That login protects nothing: it only lets people try the app.
+ * It switches on when VITE_REQUIRE_LOGIN is "true". Without it, or on sample data, there is one demo login,
+ * checked in the browser. That login protects nothing: it only lets people try the app.
  * The app client needs ALLOW_USER_PASSWORD_AUTH and ALLOW_REFRESH_TOKEN_AUTH, and no secret.
  */
-const CLIENT = import.meta.env.VITE_COGNITO_CLIENT_ID ?? ''
-const REGION = import.meta.env.VITE_COGNITO_REGION ?? 'ap-south-1'
+const CLIENT = import.meta.env.VITE_USER_POOL_CLIENT_ID ?? ''
+// A pool ID starts with its region: ap-south-1_XXXXXXXXX.
+const REGION = (import.meta.env.VITE_USER_POOL_ID ?? '').split('_')[0] || 'ap-south-1'
 const API = (import.meta.env.VITE_API_BASE ?? '').replace(/\/$/, '')
-export const ACCOUNTS_ON = CLIENT !== ''
+export const ACCOUNTS_ON = import.meta.env.VITE_REQUIRE_LOGIN === 'true' && import.meta.env.VITE_USE_MOCK !== 'true'
 export const DEMO = { id: 'demo', password: 'demo123' } as const
 
 interface Session {
@@ -37,8 +38,13 @@ function restore(): Session | null {
 }
 let session = restore()
 
+/** True when the server or Cognito ended the session, not the shopkeeper. The login page says so. */
+let ended = false
+export const wasEnded = () => ended
+
 function keep(next: Session | null) {
   session = next
+  if (next) ended = false
   try {
     if (next) localStorage.setItem(KEY, JSON.stringify(next))
     else localStorage.removeItem(KEY)
@@ -65,7 +71,7 @@ const MESSAGES: Record<string, string> = {
   UserNotConfirmedException: 'Enter the code we emailed you to finish signing up.',
   CodeMismatchException: 'That code is not right. Check the email and try again.',
   ExpiredCodeException: 'That code has expired. Ask for a new one.',
-  InvalidPasswordException: 'Choose a stronger password: 8 or more characters, with a capital letter and a number.',
+  InvalidPasswordException: 'Choose a stronger password: 8 or more characters, with a capital letter, a small letter, a number and a symbol.',
   InvalidParameterException: 'Check the email address and password.',
   LimitExceededException: 'Too many tries. Wait a few minutes and try again.',
   TooManyRequestsException: 'Too many tries. Wait a few minutes and try again.',
@@ -80,6 +86,7 @@ async function post(url: string, headers: HeadersInit, body: unknown): Promise<R
 }
 
 async function cognito<T>(action: string, body: Record<string, unknown>): Promise<T> {
+  if (!CLIENT) throw new AccountError('setup', 'Login is not set up on this site yet.')
   const res = await post(
     `https://cognito-idp.${REGION}.amazonaws.com/`,
     { 'content-type': 'application/x-amz-json-1.1', 'x-amz-target': `AWSCognitoIdentityProviderService.${action}` },
@@ -118,6 +125,10 @@ async function shopCall(path: string, init: RequestInit = {}): Promise<{ shop: {
   } catch {
     throw new AccountError('offline', 'Could not connect. Check your internet and try again.')
   }
+  if (res.status === 401) {
+    endSession(token)
+    throw new AccountError('signed_out', ENDED)
+  }
   if (!res.ok) throw new AccountError('server', 'Your shop could not be loaded. Try again.')
   return (await res.json()) as { shop: { name?: string; shop_name?: string } | null }
 }
@@ -137,7 +148,17 @@ export async function signIn(email: string, password: string): Promise<boolean> 
   })
   if (!r) throw new AccountError('challenge', 'This account needs another step that the app does not support yet.')
   keep({ idToken: r.IdToken, refreshToken: r.RefreshToken ?? '', expires: Date.now() + r.ExpiresIn * 1000, email, shopName: null })
-  const { shop } = await shopCall('/me')
+  let shop
+  try {
+    shop = (await shopCall('/me')).shop
+  } catch (cause) {
+    // Staying signed in here would offer shop setup to someone who may already have a shop, and setup can replace it.
+    keep(null)
+    ended = false
+    throw cause instanceof AccountError && cause.code === 'signed_out'
+      ? new AccountError('server', 'Your shop could not be loaded. Try again.')
+      : cause
+  }
   if (session) keep({ ...session, shopName: nameOf(shop) })
   return shop !== null
 }
@@ -150,26 +171,53 @@ export async function createShop(shopName: string, loadSample: boolean): Promise
   if (session) keep({ ...session, shopName: nameOf(shop) ?? shopName })
 }
 
-/** A valid ID token, refreshed quietly when it is about to run out. */
-export async function idToken(): Promise<string> {
-  if (!session) throw new AccountError('signed_out', 'Please log in again.')
-  if (session.expires - Date.now() > 60_000) return session.idToken
+export const ENDED = 'Your session ended. Please log in again.'
+
+/** Call this when the server refuses `token`. A late answer about an older token must not end a newer session. */
+export function endSession(token: string) {
+  if (session?.idToken !== token) return
+  ended = true
+  keep(null)
+}
+
+/** The answers that mean the login itself is over. Anything else, such as being offline, may pass. */
+const OVER = new Set(['signed_out', 'NotAuthorizedException', 'UserNotFoundException', 'UserNotConfirmedException', 'PasswordResetRequiredException'])
+
+async function refresh(old: Session): Promise<string> {
   try {
     const { AuthenticationResult: r } = await cognito<Tokens>('InitiateAuth', {
       AuthFlow: 'REFRESH_TOKEN_AUTH',
-      AuthParameters: { REFRESH_TOKEN: session.refreshToken },
+      AuthParameters: { REFRESH_TOKEN: old.refreshToken },
     })
-    if (!r) throw new AccountError('signed_out', 'Please log in again.')
+    if (!r) throw new AccountError('signed_out', ENDED)
+    // Logged out while this was on its way: leave it that way.
+    if (session?.idToken !== old.idToken) throw new AccountError('signed_out', ENDED)
     keep({ ...session, idToken: r.IdToken, expires: Date.now() + r.ExpiresIn * 1000 })
     return r.IdToken
   } catch (cause) {
-    // Being offline is not a reason to log anyone out.
-    if (!(cause instanceof AccountError && cause.code === 'offline')) keep(null)
+    if (cause instanceof AccountError && OVER.has(cause.code)) {
+      endSession(old.idToken)
+      throw new AccountError('signed_out', ENDED)
+    }
     throw cause
   }
 }
+let refreshing: Promise<string> | null = null
 
-export const signOut = () => keep(null)
+/** A valid ID token, refreshed quietly when it is about to run out. Calls made together share one refresh. */
+export async function idToken(): Promise<string> {
+  if (!session) throw new AccountError('signed_out', ENDED)
+  if (session.expires - Date.now() > 60_000) return session.idToken
+  refreshing ??= refresh(session).finally(() => {
+    refreshing = null
+  })
+  return refreshing
+}
+
+export function signOut() {
+  ended = false
+  keep(null)
+}
 /** Where someone opening the app should be sent first, if anywhere. */
 export const gate = () => (!session ? '/login' : !session.shopName ? '/setup' : null)
 

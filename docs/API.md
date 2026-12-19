@@ -7,7 +7,9 @@ Owners: **A** is voice and AI (Lambda `khata-voice`), **B** is backend and data 
 ## Rules for every call
 
 - The base URL comes from `VITE_API_BASE`. There is no `/v1` prefix.
-- The app sends `x-demo-key` today. After login is switched on it will send `authorization: Bearer <Cognito ID token>`, and the shop comes from the token's `sub`.
+- The app sends `x-demo-key` today. With `VITE_REQUIRE_LOGIN=true` it sends `authorization: Bearer <Cognito ID token>`, and the shop comes from the token's `sub`. If a demo key is also set, it sends both.
+- A 401 to a call that carried a token logs the shopkeeper out, so use 401 only for a bad key or token.
+- Answer `OPTIONS` with 200 and no login on every route, or browsers block the real call.
 - Every POST has `content-type: application/json`. Allow both headers in CORS.
 - Every answer is JSON, including errors: `{"error": "short message"}` with 400 (bad input), 401 (key or token) or 500.
 - Money is whole rupees. Times are ISO 8601 in UTC. Days are Indian dates, such as `2026-12-18`.
@@ -28,7 +30,7 @@ Owners: **A** is voice and AI (Lambda `khata-voice`), **B** is backend and data 
 | `POST /speak` | B | `{"text", "lang": "hi-IN"}` | `{"audio_base64", "content_type": "audio/mpeg"}` |
 | `GET /reminders`, `POST /reminders/refresh` | B | | `{"reminders": [...]}` |
 | `GET /summary`, `POST /summary/refresh` | B | | the summary object |
-| `POST /demo/reset` | B | | `{"ok": true}` |
+| `POST /demo/reset` | B | `{"load_sample": true}` | `{"ok": true}` |
 | `GET /me` | B | login only | `{"user", "shop"}`, with `shop` as `null` before setup |
 | `POST /shop` | B | login only: `{"shop_name", "load_sample"}` | `{"user", "shop"}` |
 

@@ -2,7 +2,7 @@ import { EyeIcon, EyeSlashIcon } from '@phosphor-icons/react'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { Frame } from './Frame'
-import { AccountError, ACCOUNTS_ON, confirmEmail, DEMO, forgotPassword, gate, resendCode, resetPassword, signIn, signUp } from './session'
+import { AccountError, ACCOUNTS_ON, confirmEmail, DEMO, forgotPassword, ENDED, gate, resendCode, resetPassword, signIn, signUp, wasEnded } from './session'
 
 type Step = 'login' | 'signup' | 'code' | 'forgot' | 'reset'
 
@@ -34,13 +34,14 @@ function Password({ fresh, value, onChange }: { fresh: boolean; value: string; o
       <div className="peek">
         <input
           id="password" name="password" type={shown ? 'text' : 'password'} required minLength={fresh ? 8 : undefined}
+          aria-describedby={fresh ? 'password-hint' : undefined}
           autoComplete={fresh ? 'new-password' : 'current-password'} value={value} onChange={(e) => onChange(e.target.value)}
         />
         <button type="button" className="icon-btn" aria-label={shown ? 'Hide password' : 'Show password'} onClick={() => setShown(!shown)}>
           {shown ? <EyeSlashIcon size={20} /> : <EyeIcon size={20} />}
         </button>
       </div>
-      {fresh && <small>8 or more characters, with a capital letter and a number.</small>}
+      {fresh && <small id="password-hint">8 or more characters, with a capital letter, a small letter, a number and a symbol.</small>}
     </div>
   )
 }
@@ -57,7 +58,7 @@ export function Login() {
   const [shop, setShop] = useState('')
   const [busy, setBusy] = useState(false)
   const [wrong, setWrong] = useState('')
-  const [note, setNote] = useState('')
+  const [note, setNote] = useState(() => (wasEnded() ? ENDED : ''))
 
   useEffect(() => {
     document.title = `${TEXT[step].title} | Khata Munshi`

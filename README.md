@@ -90,24 +90,26 @@ Edit `frontend/.env` and restart `npm run dev`:
 | --- | --- |
 | `VITE_USE_MOCK` | `false` |
 | `VITE_API_BASE` | The API Gateway URL, with no slash at the end |
-| `VITE_DEMO_KEY` | The value your API expects in the `x-demo-key` header |
+| `VITE_DEMO_KEY` | The value your API expects in the `x-demo-key` header. Remove it once every route uses login |
 | `VITE_STREAMING` | `true` only once `frontend/src/stream.js` exists (see docs/API.md) |
-| `VITE_COGNITO_CLIENT_ID` | Turns on real accounts. Leave it out to use the demo login |
-| `VITE_COGNITO_REGION` | Optional. `ap-south-1` if left out |
+| `VITE_REQUIRE_LOGIN` | `true` turns on real accounts. Anything else keeps the demo login |
+| `VITE_USER_POOL_ID` | The login pool, from `docs/aws-resources.md`. Not the identity pool, which is only for live transcription |
+| `VITE_USER_POOL_CLIENT_ID` | The login pool's app client, from the same file |
 
 Add `http://localhost:5173` to the CORS origins of API Gateway and of the S3 audio bucket. Every `VITE_` value ends up in public JavaScript, so never put a real secret in one.
 
 ### Real login is built but switched off
 
-For now there is one demo login (`demo` / `demo123`), checked in the browser. It protects nothing, and the API never sees it. It goes away when `VITE_COGNITO_CLIENT_ID` is set.
+For now there is one demo login (`demo` / `demo123`), checked in the browser. It protects nothing, and the API never sees it. It goes away when `VITE_REQUIRE_LOGIN` is `true`.
 
-The real login, sign-up, forgot-password and shop setup screens are ready. They have been tested only with made-up server replies. To finish login:
+With real login on, every call carries `authorization: Bearer <ID token>`. If the server answers 401, the app goes back to the login page and says the session ended. This has been tested only with made-up server replies. To finish login:
 
-1. **B:** create the Cognito user pool. The app client needs `ALLOW_USER_PASSWORD_AUTH` and `ALLOW_REFRESH_TOKEN_AUTH`, and no client secret.
-2. **B:** add `GET /me` and `POST /shop`.
-3. **C:** change `api.ts` to send `authorization: Bearer <token>` in place of `x-demo-key`. `idToken()` in `frontend/src/account/session.ts` gives the token.
+1. **B:** answer `OPTIONS` requests with 200 and no login, on every route including `/voice/...`. Browsers send one before each real call.
+2. **B:** check that the app client allows `ALLOW_USER_PASSWORD_AUTH` and `ALLOW_REFRESH_TOKEN_AUTH`.
+3. **B:** put the Cognito authorizer on every route except `OPTIONS` and the two health checks.
+4. **C:** set `VITE_REQUIRE_LOGIN=true`, rebuild and redeploy.
 
-Agree on when to switch, because the header change must land on both sides together. Google sign-in is not built yet.
+Do steps 3 and 4 together. While a demo key is set, the app sends it along with the token. Until step 3, the key always opens the shared demo shop. Google sign-in is not built yet.
 
 ## Rules when changing the code
 

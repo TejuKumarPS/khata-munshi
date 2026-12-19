@@ -1,4 +1,5 @@
 /** All network calls. With VITE_USE_MOCK=true every call is answered by mock.ts instead. */
+import { AccountError, ACCOUNTS_ON, endSession, idToken } from './account/session'
 import type { Backend } from './lib/types'
 
 const BASE = (import.meta.env.VITE_API_BASE ?? '').replace(/\/$/, '')
@@ -29,14 +30,31 @@ async function request(url: string, init: RequestInit): Promise<Response> {
   }
 }
 
+/** The login token, once real login is on. Before that, and during the switch, the demo key goes along too. */
+async function token(): Promise<string | null> {
+  if (!ACCOUNTS_ON) return null
+  try {
+    return await idToken()
+  } catch (cause) {
+    const code = cause instanceof AccountError ? cause.code : 'server'
+    throw new ApiError(code === 'signed_out' ? 'key' : code === 'offline' ? 'offline' : 'server', String(cause))
+  }
+}
+
 async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
   const isPost = method === 'POST'
-  // The API's CORS rule allows these two headers only.
+  const login = await token()
+  // The API's CORS rule allows these three headers only.
   const res = await request(BASE + path, {
     method,
-    headers: { 'x-demo-key': KEY, ...(isPost ? { 'content-type': 'application/json' } : {}) },
+    headers: {
+      ...(login ? { authorization: `Bearer ${login}` } : {}),
+      ...(KEY ? { 'x-demo-key': KEY } : {}),
+      ...(isPost ? { 'content-type': 'application/json' } : {}),
+    },
     ...(isPost ? { body: JSON.stringify(body ?? {}) } : {}),
   })
+  if (res.status === 401 && login) endSession(login)
   const data: unknown = await res.json().catch(() => null)
   if (!res.ok || data === null) {
     const message =
@@ -83,7 +101,7 @@ const http: Backend = {
   refreshReminders: () => call('POST', '/reminders/refresh'),
   getSummary: () => call('GET', '/summary'),
   refreshSummary: () => call('POST', '/summary/refresh'),
-  resetDemo: () => call('POST', '/demo/reset'),
+  resetDemo: () => call('POST', '/demo/reset', { load_sample: true }),
 }
 
 export const api: Backend = IS_MOCK ? (await import('./mock')).createMockBackend() : http
