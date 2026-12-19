@@ -401,6 +401,30 @@ export async function readSentence(
   return one.status === 'unclear' ? ((await readTwo(transcript, customers, entriesOf)) ?? one) : one
 }
 
+/**
+ * The AI's answer, unless the rules are surer. It can leave out half of "took 100 and paid 50",
+ * and it sometimes misreads Hindi numbers: "do sau saath" is 260, not 270.
+ * @param own reads the sentence with the rules, only asked for when there is a doubt
+ */
+export async function checked(
+  r: InterpretResponse, transcript: string, own: () => Promise<InterpretResponse>,
+): Promise<InterpretResponse> {
+  if (r.status === 'answer') return r
+  if (r.status === 'unclear') {
+    const mine = await own()
+    return mine.status === 'unclear' ? r : mine
+  }
+  if (r.more || !r.action || r.action === 'cancel_last' || r.action === 'query_balance') return r
+  const fixing = r.action === 'change_amount'
+  const maybeTwo = !fixing && /[,;]|\s(aur|and|phir|then|और|फिर)\s/i.test(transcript)
+  const amount = readAmount(transcript)
+  if (!fixing && !maybeTwo && (amount === null || amount === r.amount)) return r
+  const mine = await own()
+  if (maybeTwo && 'more' in mine && mine.more) return mine
+  const sameKind = mine.status === r.status && 'action' in mine && mine.action === r.action
+  return sameKind && mine.amount !== null && mine.amount !== r.amount ? mine : r
+}
+
 // ---------------------------------------------------------------- short answers
 
 const PLACES = [

@@ -3,7 +3,7 @@ import table from '../../../eval/test_C.csv?raw'
 import { silenceDetector } from '../audio'
 import { createMockBackend } from '../mock'
 import { latin } from './names'
-import { readAmount, readChoice, readSentence, readYesNo } from './read'
+import { checked, readAmount, readChoice, readSentence, readYesNo } from './read'
 
 const shop = createMockBackend({ pace: 0 })
 const read = async (text: string) => {
@@ -167,4 +167,21 @@ describe('noticing the end of a sentence', () => {
     ear.hear(0.001)
     expect(ear.spoke()).toBe(false)
   })
+})
+
+describe('checking the AI', () => {
+  const check = async (text: string, change: object) => {
+    const { customers } = await shop.getLedger()
+    const own = () => readSentence(text, customers, async (id) => (await shop.getEntries(id)).entries)
+    const r = await checked({ ...(await own()), ...change } as Awaited<ReturnType<typeof own>>, text, own)
+    return 'amount' in r ? [r.amount, r.status === 'ready' && r.more?.[0]?.amount] : r.status
+  }
+  it('corrects a misread amount', async () => {
+    expect(await check('Kamla sabzi wali ke naam do sau saath ka atta likho', { amount: 270 })).toEqual([260, undefined])
+    expect(await check('Geeta ki last entry galat hai, dhai sau nahi dedh sau tha', { amount: 1500 })).toEqual([150, undefined])
+  })
+  it('puts back the half that was left out', async () =>
+    expect(await check('Sunita took 100 and paid back 50', { more: undefined, amount: 50, action: 'payment' })).toEqual([100, 50]))
+  it('leaves a right answer alone', async () =>
+    expect(await check('Sunita took 200', { note: 'rice' })).toEqual([200, undefined]))
 })
