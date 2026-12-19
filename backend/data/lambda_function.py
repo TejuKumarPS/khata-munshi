@@ -97,6 +97,8 @@ def lambda_handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
             return http.resp({"entries": db.entries_for(cid)})
         if method == "POST" and path == "/customers":
             return http.resp(db.add_customer(body))
+        if method == "POST" and path == "/customers/phone":
+            return http.resp(db.set_customer_phone(body))
         if method == "POST" and path == "/entries":
             return http.resp(db.save_entry(body))
         if method == "POST" and path == "/speak":

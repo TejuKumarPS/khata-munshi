@@ -213,6 +213,7 @@ def ledger_rows_from_data(
         rows.append(
             {
                 **cust,
+                "phone": cust.get("phone") or None,
                 "balance": bal,
                 "last_entry_ts": last_ts,
                 "days_since_last_entry": days,
@@ -245,22 +246,38 @@ def normalize_phone(value: Any) -> str:
     return f"+91{digits}"
 
 
-def add_customer(body: Dict[str, Any]) -> Dict[str, str]:
-    """Create a new customer inside the active shop, rejecting duplicate phone numbers."""
+def _find_by_phone(phone: str, exclude_customer_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    """Return an existing customer in the active shop with the same normalized phone, or None."""
+    if not phone:
+        return None
+    for existing in list_customers():
+        if exclude_customer_id and existing["customer_id"] == exclude_customer_id:
+            continue
+        raw_existing = existing.get("phone")
+        if not raw_existing:
+            continue
+        try:
+            existing_phone = normalize_phone(raw_existing)
+        except ValueError:
+            continue
+        if existing_phone == phone:
+            return existing
+    return None
+
+
+def add_customer(body: Dict[str, Any]) -> Dict[str, Any]:
+    """Create a new customer inside the active shop; return existing customer on duplicate phone."""
     name = (body.get("name") or "").strip()
     if not name:
         raise ValueError("name is required")
     phone = normalize_phone(body.get("phone"))
-    if phone:
-        for existing in list_customers():
-            raw_existing = existing.get("phone")
-            if raw_existing:
-                try:
-                    existing_phone = normalize_phone(raw_existing)
-                except ValueError:
-                    existing_phone = ""
-                if existing_phone == phone:
-                    raise ValueError(f"Phone number {phone} already belongs to {existing.get('name', 'another customer')}")
+    existing = _find_by_phone(phone)
+    if existing:
+        return {
+            "customer_id": existing["customer_id"],
+            "name": existing.get("name", ""),
+            "existing": True,
+        }
     cid = "c" + uuid.uuid4().hex[:6]
     item: Dict[str, Any] = {
         "customer_id": key(cid),
@@ -274,10 +291,39 @@ def add_customer(body: Dict[str, Any]) -> Dict[str, str]:
     if phone:
         item["phone"] = phone
     customers_t.put_item(Item=item)
-    out: Dict[str, str] = {"customer_id": cid, "name": name}
+    out: Dict[str, Any] = {"customer_id": cid, "name": name}
     if phone:
         out["phone"] = phone
     return out
+
+
+def set_customer_phone(body: Dict[str, Any]) -> Dict[str, str]:
+    """Set or clear a customer's phone number inside the active shop, rejecting duplicates."""
+    cid = (body.get("customer_id") or "").strip()
+    if not cid:
+        raise ValueError("customer_id is required")
+    cust = get_customer(cid)
+    if not cust:
+        raise ValueError(f"Unknown customer_id: {cid}")
+
+    phone = normalize_phone(body.get("phone"))
+    if phone:
+        other = _find_by_phone(phone, exclude_customer_id=cid)
+        if other:
+            raise ValueError(
+                f"Phone number {phone} already belongs to {other.get('name', 'another customer')}"
+            )
+        customers_t.update_item(
+            Key={"customer_id": key(cid)},
+            UpdateExpression="SET phone = :p",
+            ExpressionAttributeValues={":p": phone},
+        )
+    else:
+        customers_t.update_item(
+            Key={"customer_id": key(cid)},
+            UpdateExpression="REMOVE phone",
+        )
+    return {"customer_id": cid, "phone": phone}
 
 
 def add_entry(
