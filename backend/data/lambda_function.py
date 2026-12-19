@@ -2,8 +2,10 @@
 
 import base64
 import os
+import re
 import traceback
 from typing import Any, Dict, List
+from xml.sax.saxutils import escape
 
 import boto3
 
@@ -23,14 +25,27 @@ def get_polly():
     return _polly
 
 
-def speak(text: str, lang: str = "hi-IN") -> Dict[str, str]:
+def to_ssml(text: str, name: str = "") -> str:
+    """A slightly slower pace, and a short pause after the customer's name where there is one."""
+    # XML refuses control characters, even escaped.
+    said, who = (escape(re.sub(r"[\x00-\x1f]", " ", part or "").strip()) for part in (text, name))
+    if who:
+        # "Ramesh's" stays in one piece, and so does a name inside a longer word.
+        said = re.sub(
+            rf"(?<!\w){re.escape(who)}(?![\w'\u2019])", lambda m: m[0] + '<break time="150ms"/>', said, count=1
+        )
+    return f'<speak><prosody rate="95%">{said}</prosody></speak>'
+
+
+def speak(text: str, lang: str = "en-IN", name: str = "") -> Dict[str, str]:
     """Synthesize speech with Amazon Polly Kajal neural voice."""
     cleaned = (text or "").strip()
     if not cleaned or len(cleaned) > 500:
         raise ValueError("text must be 1 to 500 characters")
-    voice_lang = (lang or "hi-IN").strip()
+    voice_lang = (lang or "en-IN").strip()
     resp = get_polly().synthesize_speech(
-        Text=cleaned,
+        Text=to_ssml(cleaned, name),
+        TextType="ssml",
         OutputFormat="mp3",
         VoiceId="Kajal",
         Engine="neural",
@@ -102,7 +117,7 @@ def lambda_handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
         if method == "POST" and path == "/entries":
             return http.resp(db.save_entry(body))
         if method == "POST" and path == "/speak":
-            return http.resp(speak(body.get("text", ""), body.get("lang", "hi-IN")))
+            return http.resp(speak(body.get("text", ""), body.get("lang", "en-IN"), body.get("name", "")))
         if method == "GET" and path == "/reminders":
             return http.resp({"reminders": reminders.get_reminders()})
         if method == "POST" and path == "/reminders/refresh":

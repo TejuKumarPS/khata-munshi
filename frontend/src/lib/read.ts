@@ -5,7 +5,7 @@
  * asking again is better than writing the wrong amount.
  */
 import { takePhone } from './phone'
-import { newCustomer, owes, readback, unclear as sorry, whichOne } from './sentences'
+import { newCustomer, owes, readback, spokenAs, unclear as sorry, whichOne } from './sentences'
 import type {
   Action, Candidate, ChooseResponse, CustomerRef, Entry, InterpretResponse, LedgerCustomer,
 } from './types'
@@ -305,13 +305,14 @@ export async function readSentence(
 
   const describe = async (c: LedgerCustomer): Promise<Candidate | null> => {
     const ref = { id: c.customer_id, name: c.name, description: c.description }
+    const customer = spokenAs(ref, customers)
     if (action === 'query_balance') {
-      return { ...ref, target_entry: null, balance_after: null, confirm_text: owes(c, c.balance) }
+      return { ...ref, target_entry: null, balance_after: null, confirm_text: owes(customer, c.balance) }
     }
     if (action === 'credit' || action === 'payment') {
       return {
         ...ref, target_entry: null, balance_after: c.balance + signed(action, amount ?? 0),
-        confirm_text: readback({ action, customer: c, amount, target: null }),
+        confirm_text: readback({ action, customer, amount, target: null, note }),
       }
     }
     const [last] = (await entriesOf(c.customer_id)).filter((e) => !e.voided).sort((a, b) => b.ts.localeCompare(a.ts))
@@ -321,7 +322,7 @@ export async function readSentence(
     return {
       ...ref, target_entry: target,
       balance_after: c.balance - signed(last.type, last.amount) + signed(last.type, amount ?? 0),
-      confirm_text: readback({ action, customer: c, amount, target }),
+      confirm_text: readback({ action, customer, amount, target }),
     }
   }
 

@@ -107,7 +107,7 @@ const http: Backend = {
     return r.status === 'unclear' ? readChoice(transcript, candidates) : r
   },
   interpretYesNo: (transcript) => call('POST', '/voice/interpret', { transcript, mode: 'yesno' }),
-  speak: (text) => call('POST', '/speak', { text, lang: 'hi-IN' }),
+  speak: (text, name) => call('POST', '/speak', { text, lang: 'en-IN', ...(name ? { name } : {}) }),
   saveEntry: (body) => call('POST', '/entries', body),
   async createCustomer(body) {
     try {

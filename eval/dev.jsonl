@@ -51,3 +51,8 @@
 {"utterance": "Naya customer Amit Sai building ko 120 rupaye udhaar likh do", "expect": {"status": "needs_new_customer", "action": "credit", "customer_ids": [], "amount": 120}}
 {"utterance": "Naya customer Karan 9876543210 Sai building ko 250 rupaye udhaar likho", "expect": {"status": "needs_new_customer", "action": "credit", "customer_ids": [], "amount": 250}}
 {"utterance": "Naya customer Meena number 12345 ko 90 rupaye udhaar do", "expect": {"status": "needs_new_customer", "action": "credit", "customer_ids": [], "amount": 90}}
+{"utterance": "Vikram bought ghee for 450 rupees on credit", "expect": {"status": "ready", "action": "credit", "customer_ids": ["c008"], "amount": 450}}
+{"utterance": "Sunita took milk for 60 rupees, put it on her khata", "expect": {"status": "ready", "action": "credit", "customer_ids": ["c003"], "amount": 60}}
+{"utterance": "Kamla paid back 120 rupees", "expect": {"status": "ready", "action": "payment", "customer_ids": ["c009"], "amount": 120}}
+{"utterance": "How much does Imran owe me?", "expect": {"status": "answer", "action": null, "customer_ids": ["c010"], "amount": null}}
+{"utterance": "Abhishek bought oil for 990 rupees", "expect": {"status": "needs_new_customer", "action": "credit", "customer_ids": [], "amount": 990}}

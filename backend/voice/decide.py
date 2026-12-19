@@ -1,8 +1,12 @@
 import re
 
-T_UNCLEAR = "Sorry, I did not catch that. Please say it again."
-T_NOT_FOUND = "That name is not in the ledger."
-T_NO_ENTRY = "There is no entry for this customer."
+# The app speaks its own sentences (frontend/src/lib/sentences.ts). Keep these in the same words.
+T_UNCLEAR = "Sorry, I missed that. Could you say it once more?"
+T_NOT_FOUND = "I can't find that name in your khata."
+T_NO_ENTRY = "There's no entry to change there yet."
+
+PLACE = re.compile(r"\b(block|floor|building|flat|gali|road|colony|nagar|ghar|shop|dukaan|dukan)\b", re.I)
+WALA = re.compile(r"\s+(wala|wali|wale|waala|waali)$", re.I)
 
 
 def _phone(v):
@@ -22,8 +26,57 @@ def _cust(c):
     }
 
 
-def _label(c):
-    return "{}, {}".format(c["name"], c.get("description", "")).strip(", ")
+def _rupees(n):
+    return "1 rupee" if n == 1 else f"{n} rupees"
+
+
+def _label(c, shared):
+    """Just the name, unless someone else in the shop has it too."""
+    about = c.get("description", "")
+    return f"{c['name']}, {about}" if shared and about else c["name"]
+
+
+def _hint(about):
+    """The shortest way to point at someone: "the dairy one", "the one from B-block"."""
+    parts = [p.strip() for p in about.split(",") if p.strip()]
+    place = next((p for p in parts if PLACE.search(p)), None)
+    if place:
+        return f"the one from {place}"
+    work = next((p for p in parts if WALA.search(p)), None)
+    return "the {} one".format(WALA.sub("", work)) if work else f"the {parts[-1]}"
+
+
+def _which(name, abouts):
+    abouts = [a for a in abouts if a]
+    hints = [_hint(a) for a in abouts]
+    if len(set(hints)) < len(hints):
+        hints = abouts
+    return f"Which {name}: {', or '.join(hints)}?" if hints else f"Which {name}?"
+
+
+def _owes(label, shared, bal):
+    who = f"{label}," if shared else label
+    if bal > 0:
+        return f"{who} owes {_rupees(bal)} in total."
+    if bal < 0:
+        return f"{who} has paid {_rupees(-bal)} in advance."
+    return f"{who} is all settled." if shared else f"{who}'s all settled."
+
+
+def _readback(action, label, shared, amount, note, target):
+    who = f"{label}," if shared else label
+    if action == "credit":
+        # A long note would make the sentence hard to follow.
+        of = f" of {note}" if note and len(note.split()) <= 3 else ""
+        return f"Got it. {who} took {_rupees(amount)}{of} on credit. Shall I save it?"
+    if action == "payment":
+        return f"Okay, {who} paid back {_rupees(amount)}. Save it?"
+    was = _rupees(target["amount"])
+    if action == "change_amount":
+        if shared:
+            return f"{label}: change the last entry from {target['amount']} to {_rupees(amount)}?"
+        return f"Change {label}'s last entry from {target['amount']} to {_rupees(amount)}?"
+    return f"{label}: remove the last entry of {was}?" if shared else f"Remove {label}'s last entry of {was}?"
 
 
 def _int(v):
@@ -44,7 +97,7 @@ def _balance_after(action, bal, amount, target):
     return bal - sign * target["amount"]
 
 
-def _ready(action, c, amount, note, transcript, get_latest, get_balance):
+def _ready(action, c, amount, note, transcript, get_latest, get_balance, shared):
     target = None
     if action in ("change_amount", "cancel_last"):
         e = get_latest(c["customer_id"])
@@ -56,16 +109,7 @@ def _ready(action, c, amount, note, transcript, get_latest, get_balance):
             "amount": int(e["amount"]),
             "ts": e["ts"],
         }
-    if action == "credit":
-        text = "{}. {} rupees credit. Is that correct?".format(_label(c), amount)
-    elif action == "payment":
-        text = "{}. {} rupees paid back. Is that correct?".format(_label(c), amount)
-    elif action == "change_amount":
-        text = "Change the last entry for {} from {} to {} rupees?".format(
-            _label(c), target["amount"], amount
-        )
-    else:
-        text = "Cancel the last entry for {}?".format(_label(c))
+    text = _readback(action, _label(c, shared), shared, amount, note, target)
     bal = get_balance(c["customer_id"])
     return {
         "status": "ready",
@@ -82,6 +126,11 @@ def _ready(action, c, amount, note, transcript, get_latest, get_balance):
 
 def decide(out, customers, transcript, get_latest, get_balance):
     by_id = {c["customer_id"]: c for c in customers}
+    names = [c["name"].strip().lower() for c in customers]
+
+    def is_shared(c):
+        return bool(c.get("description")) and names.count(c["name"].strip().lower()) > 1
+
     intent = out.get("intent", "unclear")
     ids = [i for i in (out.get("customer_ids") or []) if i in by_id]
     amount = _int(out.get("amount"))
@@ -105,8 +154,10 @@ def decide(out, customers, transcript, get_latest, get_balance):
                 "new_customer_phone": phone,
                 "amount": amount,
                 "note": note,
-                "readback_text": "New customer {}. Add {} rupees credit?".format(
-                    name, amount
+                "readback_text": (
+                    f"{name}'s new here. Add them with {_rupees(amount)} on credit?"
+                    if phone
+                    else f"{name}'s new here. Want to add their number?"
                 ),
                 "transcript": transcript,
             }
@@ -114,9 +165,8 @@ def decide(out, customers, transcript, get_latest, get_balance):
 
     if intent == "query_balance":
         def answer(c):
-            return "{} owes {} rupees in total.".format(
-                _label(c), get_balance(c["customer_id"])
-            )
+            shared = is_shared(c)
+            return _owes(_label(c, shared), shared, get_balance(c["customer_id"]))
 
         if len(ids) == 1:
             c = by_id[ids[0]]
@@ -132,7 +182,7 @@ def decide(out, customers, transcript, get_latest, get_balance):
         options = [
             (
                 by_id[i],
-                _ready(intent, by_id[i], amount, note, transcript, get_latest, get_balance),
+                _ready(intent, by_id[i], amount, note, transcript, get_latest, get_balance, is_shared(by_id[i])),
             )
             for i in ids
         ]
@@ -144,13 +194,12 @@ def decide(out, customers, transcript, get_latest, get_balance):
 
     same_name = len({c["name"] for c, _ in options}) == 1
     who = options[0][0]["name"] if same_name else "customer"
-    descs = " or ".join(c.get("description", "") for c, _ in options)
     return {
         "status": "needs_choice",
         "action": intent,
         "amount": amount,
         "note": note,
-        "question_text": "Which {}? {}?".format(who, descs),
+        "question_text": _which(who, [c.get("description", "") for c, _ in options]),
         "candidates": [
             {
                 **_cust(c),

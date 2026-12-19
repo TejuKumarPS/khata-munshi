@@ -6,6 +6,7 @@ import { micLevel } from '../audio'
 import { possessive, rupees } from '../lib/format'
 import { ease, glide } from '../lib/motion'
 import { useShop } from '../lib/shop'
+import type { LedgerCustomer } from '../lib/types'
 import { Sheet } from '../ui/Sheet'
 import { Wave } from '../ui/Wave'
 import { useVoiceFlow, type Phase } from '../voice/useVoiceFlow'
@@ -13,6 +14,7 @@ import { Result } from './Results'
 import { Settings } from './Settings'
 import { useShell } from './ShellContext'
 
+const NOBODY: LedgerCustomer[] = []
 const EXAMPLES = ['Ramesh took 200 on credit', 'Aslam paid back 500', 'How much does Vikram owe?']
 const THINKING: Phase['name'][] = ['uploading', 'transcribing', 'interpreting']
 const SHEETS: Phase['name'][] = ['confirming', 'choosing', 'confirming_new', 'answering', 'unclear', 'saving', 'saved', 'error']
@@ -84,10 +86,10 @@ const veil = (shown: boolean) => ({
 })
 
 export function Speak() {
-  const { noteSaved, findCustomer } = useShop()
+  const { noteSaved, ledger } = useShop()
   const { toast, setQuiet } = useShell()
   const { shopName } = useAccount()
-  const flow = useVoiceFlow(noteSaved, findCustomer)
+  const flow = useVoiceFlow(noteSaved, ledger.data?.customers ?? NOBODY)
   const { phase, cancel } = flow
   const [typing, setTyping] = useState(false)
   const [text, setText] = useState('')

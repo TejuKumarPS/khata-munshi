@@ -5,6 +5,13 @@ import {
 import { fromCognitoIdentityPool } from "@aws-sdk/credential-providers";
 
 const REGION = import.meta.env.VITE_AWS_REGION || "ap-south-1";
+// Transcribe works out which of the two is being spoken, so English comes back in English letters.
+// If a region ever refuses this, use { LanguageCode: "en-IN" } instead.
+const STREAM_LANGUAGE = {
+  IdentifyLanguage: true,
+  LanguageOptions: "en-IN,hi-IN",
+  PreferredLanguage: "en-IN",
+};
 const POOL = import.meta.env.VITE_COGNITO_POOL_ID;
 let ctx,
   mic,
@@ -62,7 +69,7 @@ export async function startStream(onPartial, onFinal) {
   });
   const res = await client.send(
     new StartStreamTranscriptionCommand({
-      LanguageCode: "hi-IN",
+      ...STREAM_LANGUAGE,
       MediaSampleRateHertz: 16000,
       MediaEncoding: "pcm",
       AudioStream: audioChunks(),

@@ -28,14 +28,14 @@ Owners: **A** is voice and AI (Lambda `khata-voice`), **B** is backend and data 
 | `POST /customers` | B | `{"name", "name_hi", "description", "phone"}`, phone is optional | `{"customer_id", "name", "phone"}` |
 | `POST /customers/phone` | B, not built yet | `{"customer_id", "phone"}` | `{"customer_id", "phone"}` |
 | `POST /entries` | B | see below | `{"ok": true, "entry_id", "balance"}` |
-| `POST /speak` | B | `{"text", "lang": "hi-IN"}` | `{"audio_base64", "content_type": "audio/mpeg"}` |
+| `POST /speak` | B | `{"text", "lang": "en-IN", "name"}`, name is optional | `{"audio_base64", "content_type": "audio/mpeg"}` |
 | `GET /reminders`, `POST /reminders/refresh` | B | | `{"reminders": [...]}` |
 | `GET /summary`, `POST /summary/refresh` | B | | the summary object |
 | `POST /demo/reset` | B | `{"load_sample": true}` | `{"ok": true}` |
 | `GET /me` | B | login only | `{"user", "shop"}`, with `shop` as `null` before setup |
 | `POST /shop` | B | login only: `{"shop_name", "load_sample"}` | `{"user", "shop"}` |
 
-The app sends `lang: "hi-IN"` because that voice reads both languages. The text is English.
+The text is English, so the app sends `lang: "en-IN"`. The voice pauses briefly after `name`, the customer in the sentence.
 
 ## One spoken entry, step by step
 
@@ -76,7 +76,7 @@ The answer always has a `status` and the `transcript`.
   "note": "chai patti",
   "target_entry": null,
   "balance_after": 650,
-  "readback_text": "Ramesh, dairy wala. 200 rupees on credit. Is that right?",
+  "readback_text": "Got it. Ramesh, dairy wala, took 200 rupees on credit. Shall I save it?",
   "transcript": "Ramesh ne do sau ka udhaar liya"
 }
 ```
@@ -87,10 +87,10 @@ The answer always has a `status` and the `transcript`.
   "action": "credit",
   "amount": 200,
   "note": "",
-  "question_text": "Which Ramesh? Dairy wala or bhaiya?",
+  "question_text": "Which Ramesh: the dairy one, or the one from B-block?",
   "candidates": [
-    {"id": "c001", "name": "Ramesh", "description": "dairy wala", "confirm_text": "Ramesh, dairy wala. 200 rupees on credit. Is that right?", "target_entry": null, "balance_after": 650},
-    {"id": "c002", "name": "Ramesh", "description": "bhaiya, B-block", "confirm_text": "Ramesh, bhaiya. 200 rupees on credit. Is that right?", "target_entry": null, "balance_after": 1400}
+    {"id": "c001", "name": "Ramesh", "description": "dairy wala", "confirm_text": "Got it. Ramesh, dairy wala, took 200 rupees on credit. Shall I save it?", "target_entry": null, "balance_after": 650},
+    {"id": "c002", "name": "Ramesh", "description": "bhaiya, B-block", "confirm_text": "Got it. Ramesh, bhaiya, B-block, took 200 rupees on credit. Shall I save it?", "target_entry": null, "balance_after": 1400}
   ],
   "transcript": "Ramesh ne do sau ka udhaar liya"
 }

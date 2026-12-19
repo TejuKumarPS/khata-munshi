@@ -118,14 +118,16 @@ export async function playBase64(b64: string): Promise<void> {
 }
 
 /**
- * The browser's own Hindi voice. Used in sample mode and when Polly cannot be reached, so the
+ * The browser's own voice: Indian English first, then any English, then Hindi. Used in sample mode and when Polly cannot be reached, so the
  * readback step never blocks. Stays silent for a reading-time pause when no such voice exists.
  */
 export async function speakWithBrowser(text: string): Promise<void> {
   stopPlayback()
   const readingTime = 900 + text.length * 45
   const synth = typeof speechSynthesis === 'undefined' ? undefined : speechSynthesis
-  const voice = synth?.getVoices().find((v) => v.lang.replace('_', '-').startsWith('hi'))
+  const voices = synth?.getVoices() ?? []
+  const speaks = (lang: string) => voices.find((v) => v.lang.replace('_', '-').startsWith(lang))
+  const voice = speaks('en-IN') ?? speaks('en') ?? speaks('hi')
   await new Promise<void>((resolve) => {
     // Some browsers never fire `end`, so a timer always finishes the wait.
     const timer = setTimeout(resolve, voice ? readingTime * 2.5 : readingTime)

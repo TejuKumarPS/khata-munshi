@@ -9,7 +9,7 @@ import decide as D
 
 REGION = "ap-south-1"
 BUCKET = os.environ.get("BUCKET") or os.environ["S3_BUCKET"]
-LANGUAGE_MODE = os.environ.get("LANGUAGE_MODE", "hi-IN")
+LANGUAGE_MODE = os.environ.get("LANGUAGE_MODE", "multi")  # or one language, such as "en-IN"
 s3 = boto3.client("s3", region_name=REGION, config=Config(signature_version="s3v4"))
 transcribe = boto3.client("transcribe", region_name=REGION)
 EXTS = {"webm", "mp4", "m4a", "wav", "mp3", "ogg"}
@@ -34,7 +34,7 @@ def start_job(key):
     )
     if LANGUAGE_MODE == "multi":
         args["IdentifyMultipleLanguages"] = True
-        args["LanguageOptions"] = ["hi-IN", "en-IN"]
+        args["LanguageOptions"] = ["en-IN", "hi-IN"]
     else:
         args["LanguageCode"] = LANGUAGE_MODE
     transcribe.start_transcription_job(**args)

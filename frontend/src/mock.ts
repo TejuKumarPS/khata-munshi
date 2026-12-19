@@ -198,7 +198,7 @@ export function createMockBackend({ pace = 1, now = Date.now }: MockOptions = {}
       if (has(w, 'haan', 'han', 'sahi', 'yes', 'हाँ', 'हां', 'सही')) return { status: 'yes' }
       return { status: 'unclear' }
     },
-    // No recorded voice here: the player falls back to the browser's own Hindi voice.
+    // No recorded voice here: the player falls back to the browser's own voice.
     speak: async () => ({ audio_base64: '', content_type: 'audio/mpeg' }),
     async saveEntry(body) {
       await delay(420)

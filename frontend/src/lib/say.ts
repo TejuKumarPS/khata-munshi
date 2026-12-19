@@ -1,11 +1,14 @@
 import { api } from '../api'
 import { playBase64, speakWithBrowser } from '../audio'
 
-/** Reads text aloud with Amazon Polly, or with the browser voice when Polly cannot be used. */
-export async function say(text: string, stillWanted: () => boolean = () => true): Promise<void> {
+/**
+ * Reads text aloud with Amazon Polly, or with the browser voice when Polly cannot be used.
+ * @param name the customer in the sentence, so the voice can pause after it
+ */
+export async function say(text: string, stillWanted: () => boolean = () => true, name?: string): Promise<void> {
   let audio = ''
   try {
-    audio = (await api.speak(text)).audio_base64
+    audio = (await api.speak(text, name)).audio_base64
   } catch {
     // Fall through to the browser voice.
   }

@@ -5,14 +5,14 @@ import { say } from '../lib/say'
 import { normalizePhone, showPhone } from '../lib/phone'
 import { problems } from '../lib/problems'
 import { errorKind, type SavedMark } from '../lib/shop'
-import { already, askPhone, newCustomer, owes, readback, savedNow, unclear, whichOne } from '../lib/sentences'
+import { already, askPhone, newCustomer, owes, readback, savedNow, saveToOwner, spokenAs, unclear, whichOne } from '../lib/sentences'
 import type { Action, Candidate, ChoiceResponse, CustomerRef, EntryType, LedgerCustomer, TargetEntry } from '../lib/types'
 import { streamClient } from './stream-client'
 
 export const MAX_RECORD_MS = 15_000
 /** How long a silence ends a live recording, and how long to wait for its last words. */
 const STREAM_QUIET_MS = 1_300
-const STREAM_END_MS = 3_000
+const STREAM_END_MS = 8_000
 export const YESNO_MS = 4_000
 export const CHOOSE_MS = 5_000
 /** Long enough for the check mark to draw itself. The toast carries on after it. */
@@ -97,7 +97,7 @@ async function transcribe(clip: Clip): Promise<string> {
  */
 export function useVoiceFlow(
   onSaved: (mark: SavedMark) => void,
-  findCustomer: (customerId: string) => LedgerCustomer | undefined,
+  customers: LedgerCustomer[],
 ) {
   const [phase, setPhaseState] = useState<Phase>({ name: 'idle' })
   const phaseRef = useRef<Phase>(phase)
@@ -105,10 +105,10 @@ export function useVoiceFlow(
   const recording = useRef<Recording | undefined>(undefined)
   const streaming = useRef(false)
   const endStream = useRef(() => {})
-  const lookUp = useRef(findCustomer)
+  const everyone = useRef(customers)
   useEffect(() => {
-    lookUp.current = findCustomer
-  }, [findCustomer])
+    everyone.current = customers
+  }, [customers])
 
   const actions = useMemo(() => {
     const setPhase = (next: Phase) => {
@@ -116,6 +116,9 @@ export function useVoiceFlow(
       setPhaseState(next)
     }
     const alive = (id: number) => run.current === id
+    const lookUp = (customerId: string) => everyone.current.find((c) => c.customer_id === customerId)
+    /** How a customer is called aloud. */
+    const called = (customer: CustomerRef) => spokenAs(customer, everyone.current)
     const begin = () => {
       run.current += 1
       recording.current?.stop()
@@ -196,7 +199,12 @@ export function useVoiceFlow(
     /** Shows a card, reads it aloud, then listens (only if the shopkeeper was speaking). */
     const present = async (id: number, card: CardPhase, byVoice: boolean) => {
       setPhase(card)
-      await say(card.name === 'choosing' ? whichOne(card.choice.candidates[0]?.name ?? '', card.choice.candidates.map((c) => c.description)) : card.draft.text, () => alive(id))
+      if (card.name === 'choosing') {
+        const { candidates } = card.choice
+        await say(whichOne(candidates[0]?.name ?? '', candidates.map((c) => c.description)), () => alive(id))
+      } else {
+        await say(card.draft.text, () => alive(id), card.name === 'confirming' ? card.draft.customer.name : card.draft.name)
+      }
       if (!alive(id)) return
       // A phone number is typed, so there is no yes or no to listen for.
       if (byVoice && !(card.name === 'confirming_new' && card.draft.asking)) await answerByVoice(id, card)
@@ -208,7 +216,7 @@ export function useVoiceFlow(
       answer: Omit<Extract<Phase, { name: 'answering' }>, 'name'>,
     ) => {
       setPhase({ name: 'answering', ...answer })
-      await say(answer.text, () => alive(id))
+      await say(answer.text, () => alive(id), answer.customer.name)
     }
 
     const understand = async (id: number, transcript: string, byVoice: boolean) => {
@@ -224,7 +232,7 @@ export function useVoiceFlow(
           const draft: Draft = {
             action: r.action, customer: r.customer, amount: r.amount, note: r.note, transcript: r.transcript,
             target: r.target_entry, balanceAfter: r.balance_after,
-            text: readback({ ...r, target: r.target_entry }),
+            text: readback({ ...r, customer: called(r.customer), target: r.target_entry }),
           }
           return present(id, { name: 'confirming', draft, listen: 'speaking' }, byVoice)
         }
@@ -241,7 +249,7 @@ export function useVoiceFlow(
         }
         case 'answer':
           return showAnswer(id, {
-            customer: r.customer, balance: r.balance, text: owes(r.customer, r.balance), transcript: r.transcript,
+            customer: r.customer, balance: r.balance, text: owes(called(r.customer), r.balance), transcript: r.transcript,
           })
         case 'unclear': {
           setPhase({ name: 'unclear', transcript: r.transcript })
@@ -348,21 +356,22 @@ export function useVoiceFlow(
       const { action, amount, note, transcript } = p.choice
       const customer = { id: c.id, name: c.name, description: c.description }
       if (action === 'query_balance') {
-        const balance = lookUp.current(c.id)?.balance ?? null
+        const balance = lookUp(c.id)?.balance ?? null
         void showAnswer(id, {
-          customer, balance, transcript, text: balance === null ? c.confirm_text : owes(customer, balance),
+          customer, balance, transcript, text: balance === null ? c.confirm_text : owes(called(customer), balance),
         })
         return
       }
       const draft: Draft = {
         action, customer, amount, note, transcript,
         target: c.target_entry ?? null, balanceAfter: c.balance_after ?? null,
-        text: readback({ action, customer, amount, target: c.target_entry ?? null }),
+        text: readback({ action, customer: called(customer), amount, note, target: c.target_entry ?? null }),
       }
       void present(id, { name: 'confirming', draft, listen: 'speaking' }, byVoice)
     }
 
-    const saveDraft = async (id: number, draft: Draft, aloud?: (balance: number) => string) => {
+    /** @param first said before the result */
+    const saveDraft = async (id: number, draft: Draft, first = '') => {
       const { entry_id, balance } = await api.saveEntry({
         action: draft.action,
         customer_id: draft.customer.id,
@@ -375,7 +384,7 @@ export function useVoiceFlow(
       onSaved({ customerId: draft.customer.id, entryId: entry_id })
       if (!alive(id)) return
       setPhase({ name: 'saved', customer: draft.customer, balance })
-      if (aloud) void say(aloud(balance), () => alive(id))
+      void say(`${first}${savedNow(called(draft.customer), balance)}`, () => alive(id), draft.customer.name)
       await pause(SAVED_MS)
       if (alive(id)) setPhase({ name: 'idle' })
     }
@@ -400,7 +409,7 @@ export function useVoiceFlow(
         customer.id = made.customer_id
         if (made.existing) {
           known = true
-          const theirs = lookUp.current(made.customer_id)
+          const theirs = lookUp(made.customer_id)
           const asked = customer.name
           customer = { id: made.customer_id, name: made.name, description: theirs?.description ?? '' }
           // The number belongs to someone with another name. Never write to their khata without asking.
@@ -413,7 +422,7 @@ export function useVoiceFlow(
               name: 'confirming', listen: 'speaking',
               draft: {
                 ...entry, customer, notice, balanceAfter: theirs ? theirs.balance + sign * draft.amount : null,
-                text: `${notice} ${readback({ ...entry, customer })}`,
+                text: saveToOwner(made.name, draft.amount),
               },
             }, false)
           }
@@ -422,7 +431,7 @@ export function useVoiceFlow(
       }
       await saveDraft(
         id, { ...entry, customer, balanceAfter: null, text: draft.text },
-        (balance) => `${known ? `${already(customer.name)} ` : ''}${savedNow(customer.name, balance)}`,
+        known ? `${already(customer.name)} ` : '',
       )
     }
 
@@ -464,7 +473,7 @@ export function useVoiceFlow(
         draft: {
           ...next,
           balanceAfter: draft.balanceAfter === null ? null : before + sign(action) * amount,
-          text: readback(next),
+          text: readback({ ...next, customer: called(next.customer) }),
         },
       })
     }

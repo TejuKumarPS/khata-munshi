@@ -172,7 +172,8 @@ export interface Backend {
   interpret(transcript: string): Promise<InterpretResponse>
   interpretChoice(transcript: string, candidates: CustomerRef[]): Promise<ChooseResponse>
   interpretYesNo(transcript: string): Promise<YesNoResponse>
-  speak(text: string): Promise<SpeakResponse>
+  /** @param name whose name to pause after, if the sentence has one */
+  speak(text: string, name?: string): Promise<SpeakResponse>
   saveEntry(body: SaveEntryBody): Promise<SaveEntryResponse>
   createCustomer(body: CreateCustomerBody): Promise<CreateCustomerResponse>
   setPhone(customerId: string, phone: string): Promise<{ customer_id: string; phone: string }>
