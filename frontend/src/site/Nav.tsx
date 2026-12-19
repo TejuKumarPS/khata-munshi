@@ -1,4 +1,4 @@
-import { CaretRightIcon, ListIcon, MicrophoneIcon, QuestionIcon, StorefrontIcon, UsersThreeIcon, XIcon } from '@phosphor-icons/react'
+import { CaretRightIcon, ChatCircleDotsIcon, ListIcon, MicrophoneIcon, QuestionIcon, StorefrontIcon, UsersThreeIcon, XIcon } from '@phosphor-icons/react'
 import { motion, useMotionValueEvent, useScroll } from 'motion/react'
 import { useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
@@ -12,6 +12,7 @@ const LINKS = [
   { to: '/?s=how', label: 'How it works', Icon: MicrophoneIcon },
   { to: '/about', label: 'About', Icon: UsersThreeIcon },
   { to: '/?s=faq', label: 'FAQ', Icon: QuestionIcon },
+  { to: '/contact', label: 'Contact', Icon: ChatCircleDotsIcon },
 ]
 
 export function Nav({ onMenu }: { onMenu: (open: boolean) => void }) {
@@ -32,7 +33,7 @@ export function Nav({ onMenu }: { onMenu: (open: boolean) => void }) {
   })
 
   const here = LINKS.find((l) => l.to === pathname + search)?.to
-  const onRed = (pathname === '/' || pathname === '/about') && state.top
+  const onRed = ['/', '/about', '/contact'].includes(pathname) && state.top
   return (
     <>
       <header className={`nav-dock${state.hidden ? ' hidden' : ''}${state.top ? '' : ' small'}`}>

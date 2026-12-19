@@ -6,13 +6,13 @@ export function Footer() {
     <footer className="foot on-red">
       <div>
         <Logo />
-        <p>The voice ledger for kirana shops.</p>
+        <p>The AI assistant for kirana shops.</p>
       </div>
       <ul>
         <li><Link to="/about">About</Link></li>
         <li><Link to="/privacy">Privacy</Link></li>
         <li><Link to="/terms">Terms</Link></li>
-        <li><Link to="/about?s=contact">Contact</Link></li>
+        <li><Link to="/contact">Contact</Link></li>
       </ul>
       <p>Made in India</p>
     </footer>

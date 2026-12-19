@@ -87,9 +87,9 @@ export function Hero() {
       <motion.div className="spotlight" aria-hidden="true" style={{ x: glowX, y: glowY }} />
       <motion.div className="hero-text" style={{ opacity: fade, y: textY }}>
         <h1>
-          Your khata, now in your <em>voice.</em>
+          The AI assistant that keeps your <em>khata.</em>
         </h1>
-        <p>Say who took what on credit. Khata Munshi writes it down.</p>
+        <p>Talk to it in Hindi or English. It writes down who took what, and who paid.</p>
         <div className="hero-do">
           <Link to={START} className="btn btn-white">
             Start free

@@ -11,8 +11,10 @@ export function Privacy() {
       <p>The customers you add, the entries you confirm, and the words we heard for each entry. These make up your khata.</p>
       <h2>Your voice</h2>
       <p>A recording starts only when you tap the mic. It is sent to our servers to be turned into text, and is deleted after one day.</p>
+      <h2>The AI assistant</h2>
+      <p>To understand you, the assistant passes your words, and the names, descriptions and balances in your khata, to the AI services we use. It cannot save anything by itself.</p>
       <h2>Your customers</h2>
-      <p>We store a name and a short description that you write. We do not ask for or store their phone numbers. Reminders open in your own WhatsApp, where you choose who receives them.</p>
+      <p>We store a name, a short description that you write, and a phone number if you choose to add one. Reminders open in your own WhatsApp, where you choose who receives them.</p>
       <h2>On your phone</h2>
       <p>Snoozed reminders, and the day you last reminded someone, are remembered only in this browser. Clearing your browser data removes them.</p>
       <h2>Sharing</h2>

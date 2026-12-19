@@ -50,6 +50,7 @@ const router = createHashRouter([
         children: [
           { index: true, lazy: async () => ({ Component: (await import('./site/Landing')).Landing }) },
           { path: 'about', lazy: async () => ({ Component: (await import('./site/About')).About }) },
+          { path: 'contact', lazy: async () => ({ Component: (await import('./site/Contact')).Contact }) },
           { path: 'privacy', lazy: async () => ({ Component: (await import('./site/Legal')).Privacy }) },
           { path: 'terms', lazy: async () => ({ Component: (await import('./site/Legal')).Terms }) },
         ],

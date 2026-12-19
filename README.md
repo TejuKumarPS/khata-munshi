@@ -1,6 +1,6 @@
 # Khata Munshi
 
-A credit (udhaar) ledger for kirana shops that you run by talking. Say "Ramesh ne do sau ka udhaar liya". The app asks which Ramesh, reads the entry back, and saves it only after a yes.
+An AI assistant that keeps the credit (udhaar) ledger of a kirana shop. You run it by talking. Say "Ramesh ne do sau ka udhaar liya". The app asks which Ramesh, reads the entry back, and saves it only after a yes.
 
 Built by Team Winter Stack for WeMakeDevs Winter Hacks with AWS, December 2026.
 
@@ -139,7 +139,7 @@ Work on `main`, run `git pull` before every `git push`, and start each commit me
 | Address | Page |
 | --- | --- |
 | `/` | Landing page |
-| `/#/about`, `/#/privacy`, `/#/terms` | About and legal pages |
+| `/#/about`, `/#/contact`, `/#/privacy`, `/#/terms` | About and legal pages |
 | `/#/login`, `/#/setup` | Login and shop setup |
 | `/#/app/speak` | Speak or type an entry |
 | `/#/app/ledger` | All customers |
@@ -166,8 +166,6 @@ docs/DESIGN.md  colours, type, layout and motion
 frontend/public/brand/  the logo as SVG. After changing one, run `npm run icons` to remake the icon files
 tools/lines.py  draws the line pattern on the red backgrounds
 ```
-
-Still placeholders: the team names and the contact address on the About page.
 
 ## Deploy the frontend (Amplify Hosting)
 

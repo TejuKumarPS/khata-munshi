@@ -1,7 +1,7 @@
 {
   "name": "Khata Munshi",
   "short_name": "Khata Munshi",
-  "description": "A credit ledger you talk to",
+  "description": "The AI assistant that keeps your khata",
   "start_url": "/#/app/speak",
   "display": "standalone",
   "background_color": "#C8102E",

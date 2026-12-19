@@ -4,7 +4,8 @@ import { useState } from 'react'
 import { ease } from '../lib/motion'
 
 const ITEMS = [
-  ['Which languages does it understand?', 'English, Hindi, and the mix of both that people speak across a counter. The app itself is in English.'],
+  ['What can the AI assistant do?', 'It writes down who took what and who paid, tells you who owes you, reads out your day, and corrects or cancels the last entry. It never saves anything without your yes.'],
+  ['Which languages does it understand?', 'English, Hindi, and the mix of both that people speak across a counter. It answers in the language you used. The screens are in English.'],
   ['What if it hears me wrong?', 'Nothing is saved until you say yes or tap Confirm. You can change the amount first, or cancel the last entry later.'],
   ['I know two people with the same name.', 'It asks which one you mean, using the description you gave each of them, such as “dairy wala”.'],
   ['Do my customers need the app?', 'No. A reminder is an ordinary WhatsApp message that you send from your own phone.'],

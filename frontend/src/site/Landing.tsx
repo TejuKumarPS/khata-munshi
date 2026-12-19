@@ -4,6 +4,7 @@ import { Link, useLocation } from 'react-router'
 import { rupees } from '../lib/format'
 import { Picture } from '../ui/Picture'
 import { Avatar, CountUp, Money } from '../ui/parts'
+import { Assistant } from './Assistant'
 import { Faq } from './Faq'
 import { Features } from './Features'
 import { Hero } from './Hero'
@@ -144,6 +145,7 @@ export function Landing() {
         {rest && (
           <>
             <Story />
+            <Assistant />
             <Features />
             <Day />
             <Counter />
