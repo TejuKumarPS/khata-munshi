@@ -131,4 +131,4 @@ The big Groq model had used up its 100 requests of the day, so these were answer
 | 15 recorded clips, sound to answer | 13 of 15 | 1.5 s | 3.3 s | Gemini was busy, twice |
 | 10 synthetic clips, sound to answer | 8 of 10 | 1.7 s | 2.7 s | Two new customers were asked about instead of proposed. Instructions changed since |
 
-The instructions were improved between these runs, and the sets were not all run again. The big model was only tried on a handful of sentences: about 0.5 to 1.0 s each. The small model got 7 of 10 of the new sentences, mostly because it wrote broken tool calls.
+The instructions were improved between these runs, and the sets were not all run again. The big model answered every 3rd sentence of agent.jsonl later that day: 8 of 10, median 0.6 s, worst 0.8 s. It gave one right balance as a sentence instead of a balance card, and left out "Surf Excel" for a new customer. The small model got 7 of 10 of the new sentences, mostly because it wrote broken tool calls.

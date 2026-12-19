@@ -127,8 +127,8 @@ def reply_fits(reply, lang, r, people):
 # ---------------------------------------------------------------- the entries
 
 # Nothing to save yet, so "How much was it? Save it?" must not ask that.
-ASK_SAVE = re.compile(r"\s*((should i|shall i|can i) save( it)?|save it|(kya )?save kar (doon|du|dun)|"
-                      r"(क्या )?सेव कर दूँ|(क्या )?सेव कर दूं)\s*\?\s*$", re.I)
+ASK_SAVE = re.compile(r"\s*((should i|shall i|can i) save( it)?|save it|(kya )?save kar ?(doon|du|dun|oon|un)|"
+                      r"(क्या )?सेव कर(ू| दू)[ँं])\s*\?\s*$", re.I)
 NO_GOODS = {"items", "item", "goods", "things", "stuff", "saman", "samaan", "udhaar", "credit", "payment", "cash"}
 
 def _entry(e):
