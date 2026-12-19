@@ -1,0 +1,16 @@
+utterance,status,action,customer_ids,amount
+Sunita aunty ko ek sau bees ka doodh udhaar diya,ready,credit,c003,120
+"Priya hostel wali ne pachaas ki maggi li, paise baad mein degi",ready,credit,c005,50
+"Vikram ke khaate mein saade chaar sau chadha do, ghee le gaya",ready,credit,c008,450
+Kamla sabzi wali ke naam do sau saath ka atta likho,ready,credit,c009,260
+Pooja teacher tees rupaye ka chalk udhaar le gayi,ready,credit,c011,30
+Deepak ne pachhattar rupaye chuka diye,ready,payment,c012,75
+B-block wale Ramesh bhaiya ne paanch sau cash diya,ready,payment,c002,500
+Aslam se do sau chalis rupaye mil gaye,ready,payment,c006,240
+"Geeta ki last entry galat hai, dhai sau nahi dedh sau tha",ready,change_amount,c007,150
+"Imran ka aakhri wala hata do, galti se likh gaya",ready,cancel_last,c010,
+Sunita aunty ka total kitna banta hai,answer,,c003,
+Deepak par abhi kitna udhaar chadha hua hai,answer,,c012,
+Ramesh ne nabbe rupaye ka saamaan udhaar liya,needs_choice,credit,c001;c002,90
+Farhan plumber ne teen sau ka rang udhaar liya,needs_new_customer,credit,,300
+"Aaj bahut thand hai, shutter jaldi gira dete hain",unclear,,,
