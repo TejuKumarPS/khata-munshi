@@ -64,14 +64,15 @@ html.lenis, html.lenis body { height: auto; }
 
 /* Story */
 .story { height: 320vh; }
-.story-stage { position: sticky; top: 0; height: 100svh; min-height: 600px; overflow: hidden; display: grid; grid-template-rows: auto 1fr; justify-items: center; gap: 20px; padding: 40px var(--pad) 0; }
+/* As tall as the screen with the browser bar hidden, so the next section never peeks in. The phone fits the smaller size. */
+.story-stage { position: sticky; top: 0; height: 100lvh; min-height: 600px; overflow: hidden; display: grid; grid-template-rows: auto 1fr; justify-items: center; gap: 20px; padding: 40px var(--pad) 0; }
 .story-wave { position: absolute; left: 0; right: 0; top: 56%; height: 120px; color: var(--brand-red); opacity: 0.5; transform-origin: left; }
 .story-text { position: relative; width: 100%; max-width: 480px; }
 .story ol { position: relative; margin-top: 12px; height: 74px; }
 .story li { --low: 0; position: absolute; inset: 0; opacity: calc(var(--low) + (1 - var(--low)) * var(--on)); }
 .story li i { display: none; }
 .story li p { font-size: 15px; margin-top: 4px; }
-.phone { position: relative; width: min(290px, 78vw); height: 590px; padding: 8px; border-radius: 44px; background: linear-gradient(150deg, #3a3a3c, #161617 40%, #2c2c2e); box-shadow: 0 40px 80px rgba(80, 8, 12, 0.28), inset 0 0 0 1px rgba(255, 255, 255, 0.2); }
+.phone { position: relative; width: min(290px, 78vw); height: 590px; padding: 8px; border-radius: 44px; transform-origin: 50% 0; scale: min(1, tan(atan2(100svh - 206px, 590px))); background: linear-gradient(150deg, #3a3a3c, #161617 40%, #2c2c2e); box-shadow: 0 40px 80px rgba(80, 8, 12, 0.28), inset 0 0 0 1px rgba(255, 255, 255, 0.2); }
 .phone-screen { position: relative; height: 100%; border-radius: 37px; overflow: hidden; color: #fff; background: radial-gradient(90% 50% at 50% 40%, #cf3440, transparent), linear-gradient(#a3161f, #7a0d15); text-align: center; }
 .phone-screen > strong { display: block; padding: 26px 0 0; font-size: 14px; }
 .phone-orb { position: absolute; left: calc(50% - 56px); top: 118px; width: 112px; height: 112px; }
@@ -86,12 +87,16 @@ html.lenis, html.lenis body { height: auto; }
 .features > *, .last > *, .prose-top > * { position: relative; }
 .features { color: #fff; background: radial-gradient(60% 50% at 70% 30%, #c42d39, transparent), linear-gradient(#a3161f, #87121a); padding: 88px var(--pad) 96px; }
 .features > * { max-width: var(--wide); margin-inline: auto; }
-.features ul { margin-top: 40px; display: grid; gap: 20px; perspective: 1200px; }
-.feature { perspective: 1000px; }
+.features ul { margin-top: 40px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; perspective: 1200px; }
+.feature { perspective: 1000px; min-width: 0; }
+.feature-move { height: 100%; }
 .feature-card { border-radius: var(--r-sheet); padding: 24px 24px 0; height: 100%; display: flex; flex-direction: column; }
 .feature-card p { margin-top: 8px; color: rgba(255, 255, 255, 0.92); max-width: 30ch; }
-.feature-art { margin-top: 20px; overflow: hidden; height: 300px; flex: none; margin-top: auto; padding-top: 20px; }
-.feature-art img { width: auto; height: 400px; max-width: none; margin: 0 auto; }
+.feature-art { container-type: inline-size; overflow: hidden; height: 236px; flex: none; margin-top: auto; padding-top: 16px; }
+.feature-art > div { height: 100%; display: flex; justify-content: center; align-items: flex-start; }
+/* 138cqw is the tallest the widest picture can be and still fit its card. */
+.feature-art img { width: auto; height: min(300px, 138cqw); max-width: none; }
+.feature-art picture { margin-top: auto; }
 
 /* Day */
 .day { padding: 96px var(--pad); max-width: calc(var(--wide) + 2 * var(--pad)); margin: 0 auto; display: grid; gap: 36px; }
@@ -191,24 +196,24 @@ html.lenis, html.lenis body { height: auto; }
   .sticker.mic { display: block; right: calc(var(--shop) * 0.86); bottom: calc(var(--shop) * 0.83); }
 
   .over { border-radius: 48px 48px 0 0; }
-  .story-stage { grid-template: 1fr / 1fr 1fr; align-items: center; gap: 64px; padding: 0 max(var(--pad), calc((100vw - var(--wide)) / 2)); }
+  .story-stage { height: 100svh; grid-template: 1fr / 1fr 1fr; align-items: center; gap: 64px; padding: 0 max(var(--pad), calc((100vw - var(--wide)) / 2)); }
   .story-wave { top: auto; bottom: 4%; height: 180px; }
   .story ol { height: auto; display: grid; gap: 28px; margin-top: 36px; }
   .story li { --low: 0.65; position: relative; inset: auto; padding-left: 24px; }
   .story li i { display: block; position: absolute; left: 0; top: 2px; bottom: 2px; width: 3px; border-radius: 2px; background: var(--brand-red); transform-origin: top; }
   .story li p { font-size: 16px; }
-  .phone { width: 318px; height: min(650px, 86svh); }
+  .phone { scale: none; width: 318px; height: min(650px, 86svh); }
   .phone-orb { top: 128px; }
   .phone-said { top: 296px; font-size: 17px; }
 
   .features { padding-block: 120px 152px; }
-  .features ul { grid-template-columns: 1.12fr 1fr 1fr; gap: 24px; align-items: start; margin-top: 56px; }
+  .features ul { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; margin-top: 56px; }
   .feature:nth-child(2) { margin-top: 56px; }
   .feature:nth-child(3) { margin-top: 112px; }
   .feature-art { height: 360px; }
-  .feature-art img { height: 480px; }
+  .feature-art img { height: min(480px, 138cqw); }
   .feature:first-child .feature-art { height: 440px; }
-  .feature:first-child .feature-art img { height: 560px; }
+  .feature:first-child .feature-art img { height: min(560px, 138cqw); }
 
   .day { grid-template-columns: 5fr 7fr; align-items: center; gap: 72px; padding-block: 136px 96px; }
   .day .day-card { padding: 36px 40px 28px; }
