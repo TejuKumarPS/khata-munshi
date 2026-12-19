@@ -5,10 +5,9 @@ import {
 import { createContext, use, useRef, type PointerEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { ease } from '../lib/motion'
-import { SHOP } from '../lib/format'
 import { Picture } from '../ui/Picture'
 import { Wave } from '../ui/Wave'
-import { START } from './start'
+import { START, STORE } from './start'
 
 interface Scene {
   /** Where the cursor is, from -1 to 1 on each axis. */
@@ -110,7 +109,7 @@ export function Hero() {
           </Layer>
           <Layer depth={14} at={0.24} className="store" pop="spring">
             <Picture name="store-front" alt="" width={1526} height={1200} sizes="(min-width: 800px) 52vw, 108vw" eager first />
-            <p className="sign">{SHOP}</p>
+            <p className="sign">{STORE}</p>
             <div className="counter">
               <motion.div
                 initial={{ y: '100%' }}

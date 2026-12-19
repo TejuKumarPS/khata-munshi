@@ -111,10 +111,7 @@ export function About() {
           <Picture className="makers-street" name="street" alt="" width={1600} height={548} sizes="(min-width: 800px) 90vw, 180vw" />
           <div className="shopfront">
             <Picture name="store-front" alt="" width={1526} height={1200} sizes="(min-width: 800px) 46vw, 108vw" />
-            <p>
-              Vinayak, Tejukumar
-              <br />& Tejaswi
-            </p>
+            <p className="sign">Vinayak, Tejukumar & Tejaswi</p>
           </div>
           <Picture className="makers-sacks" name="sacks" alt="" width={1600} height={590} sizes="(min-width: 800px) 24vw, 50vw" />
         </div>

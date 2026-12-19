@@ -1,4 +1,5 @@
 import '@fontsource/instrument-serif/latin-400-italic.css'
+import '@fontsource/yatra-one/latin-400.css'
 import '../styles/site.css'
 import Lenis from 'lenis'
 import { useReducedMotion } from 'motion/react'

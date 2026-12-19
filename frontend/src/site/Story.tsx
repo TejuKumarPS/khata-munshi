@@ -1,9 +1,9 @@
 import { MicrophoneIcon } from '@phosphor-icons/react'
 import { motion, useMotionValueEvent, useScroll, useTransform, type MotionStyle, type MotionValue } from 'motion/react'
 import { useRef } from 'react'
-import { SHOP } from '../lib/format'
 import { Avatar, Money } from '../ui/parts'
 import { Wave } from '../ui/Wave'
+import { STORE } from './start'
 
 const SPOKEN = 'Ramesh, 200 rupees, udhaar'
 
@@ -59,7 +59,7 @@ export function Story() {
         </div>
         <div className="phone" role="img" aria-label="Khata Munshi hears “Ramesh, 200 rupees, udhaar” and asks to confirm that you gave Ramesh ₹200">
           <div className="phone-screen on-red" aria-hidden="true">
-            <strong>{SHOP}</strong>
+            <strong>{STORE}</strong>
             <motion.div className="phone-orb" style={{ scale: orb }}>
               <motion.div className="rings" style={{ opacity: ring }}>
                 <i />
