@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en-IN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, viewport-fit=cover" />
+    <title>Khata Munshi</title>
+    <meta name="description" content="The voice ledger for kirana shops. Say who took what on credit, and Khata Munshi writes it down." />
+    <meta name="theme-color" content="#a3161f" />
+    <meta property="og:title" content="Khata Munshi: your khata, now in your voice" />
+    <meta property="og:description" content="Say who took what on credit. Khata Munshi reads it back, and saves it only after your yes." />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <script>
+      // Every page shares this file, so only the landing page asks for its main picture early.
+      if (/^(#\/?(\?.*)?)?$/.test(location.hash)) {
+        const link = document.createElement('link')
+        Object.assign(link, { rel: 'preload', as: 'image', type: 'image/webp', fetchPriority: 'high' })
+        link.imageSrcset = 'illustrations/store-front-s.webp 763w, illustrations/store-front.webp 1526w'
+        link.imageSizes = '(min-width: 800px) 52vw, 108vw'
+        document.head.append(link)
+      }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript>Khata Munshi needs JavaScript to listen and to keep the ledger.</noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,432 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { api, type ApiErrorKind } from '../api'
+import { MicError, startRecording, stopPlayback, unlockAudio, type Clip, type MicErrorKind, type Recording } from '../audio'
+import { say } from '../lib/say'
+import { errorKind, type SavedMark } from '../lib/shop'
+import { newCustomer, owes, readback, unclear, whichOne } from '../lib/sentences'
+import type { Action, Candidate, ChoiceResponse, CustomerRef, EntryType, TargetEntry } from '../lib/types'
+import { streamClient } from './stream-client'
+
+export const MAX_RECORD_MS = 15_000
+export const YESNO_MS = 4_000
+export const CHOOSE_MS = 5_000
+/** Long enough for the check mark to draw itself. The toast carries on after it. */
+const SAVED_MS = 1_150
+const VOICE_ANSWER_TRIES = 2
+
+/** What will be written once the shopkeeper says yes. */
+export interface Draft {
+  action: Action
+  customer: CustomerRef
+  amount: number | null
+  note: string
+  transcript: string
+  target: TargetEntry | null
+  balanceAfter: number | null
+  text: string
+}
+
+export interface NewDraft {
+  action: EntryType
+  name: string
+  amount: number
+  note: string
+  transcript: string
+  text: string
+  /** Set once the customer exists, so a retry never creates them twice. */
+  createdId?: string
+}
+
+/** The spoken-answer step that runs alongside the buttons on a card. */
+export type Listen = 'speaking' | 'listening' | 'thinking' | 'retry' | 'off'
+
+export type FlowError = ApiErrorKind | MicErrorKind | 'unsure'
+
+export type Phase =
+  | { name: 'idle' }
+  | { name: 'opening' }
+  | { name: 'recording'; partial: string }
+  | { name: 'uploading' }
+  | { name: 'transcribing' }
+  | { name: 'interpreting'; transcript: string }
+  | { name: 'confirming'; draft: Draft; listen: Listen }
+  | { name: 'choosing'; choice: ChoiceResponse; listen: Listen }
+  | { name: 'confirming_new'; draft: NewDraft; listen: Listen }
+  | { name: 'answering'; customer: CustomerRef; balance: number | null; text: string; transcript: string }
+  | { name: 'unclear'; transcript: string }
+  | { name: 'saving'; transcript: string }
+  | { name: 'saved'; customer: CustomerRef; balance: number }
+  | { name: 'error'; kind: FlowError; retry?: () => void }
+
+type CardPhase = Extract<Phase, { listen: Listen }>
+
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+const flowError = (cause: unknown): FlowError =>
+  cause instanceof MicError ? cause.kind : errorKind(cause)
+
+async function transcribe(clip: Clip): Promise<string> {
+  const { upload_url, s3_key } = await api.getUploadUrl(clip.ext)
+  await api.uploadAudio(upload_url, clip.blob)
+  const { job_name } = await api.startTranscribe(s3_key)
+  return api.pollTranscript(job_name)
+}
+
+/**
+ * The voice screen's state machine. Every start, tap or cancel opens a new "run"; anything
+ * still waiting on an older run sees that it is stale and does nothing. That is what lets a
+ * tap and a spoken answer race safely: whichever comes first wins.
+ */
+export function useVoiceFlow(
+  onSaved: (mark: SavedMark) => void,
+  balanceOf: (customerId: string) => number | undefined,
+) {
+  const [phase, setPhaseState] = useState<Phase>({ name: 'idle' })
+  const phaseRef = useRef<Phase>(phase)
+  const run = useRef(0)
+  const recording = useRef<Recording | undefined>(undefined)
+  const streaming = useRef(false)
+  const lookUp = useRef(balanceOf)
+  useEffect(() => {
+    lookUp.current = balanceOf
+  }, [balanceOf])
+
+  const actions = useMemo(() => {
+    const setPhase = (next: Phase) => {
+      phaseRef.current = next
+      setPhaseState(next)
+    }
+    const alive = (id: number) => run.current === id
+    const begin = () => {
+      run.current += 1
+      recording.current?.stop()
+      recording.current = undefined
+      if (streaming.current) {
+        streaming.current = false
+        void streamClient()?.then((s) => s.stopStream()).catch(() => {})
+      }
+      stopPlayback()
+      return run.current
+    }
+    const cancel = () => {
+      begin()
+      setPhase({ name: 'idle' })
+    }
+    const fail = (id: number, kind: FlowError, retry?: () => void) => {
+      if (alive(id)) setPhase({ name: 'error', kind, retry })
+    }
+    const setListen = (id: number, listen: Listen) => {
+      const p = phaseRef.current
+      if (alive(id) && 'listen' in p) setPhase({ ...p, listen })
+    }
+
+    const record = async (id: number, ms: number) => {
+      const rec = await startRecording(ms)
+      if (!alive(id)) {
+        rec.stop()
+        return null
+      }
+      recording.current = rec
+      return rec
+    }
+
+    /** Listens for a spoken answer. Failures here are quiet: the buttons always still work. */
+    const listenFor = async (id: number, ms: number, judge: (heard: string) => Promise<boolean>) => {
+      try {
+        for (let attempt = 0; attempt < VOICE_ANSWER_TRIES; attempt++) {
+          const rec = await record(id, ms)
+          if (!rec) return
+          setListen(id, 'listening')
+          const clip = await rec.done
+          if (!alive(id)) return
+          setListen(id, 'thinking')
+          const heard = await transcribe(clip)
+          if (!alive(id) || (await judge(heard)) || !alive(id)) return
+          setListen(id, 'retry')
+          await pause(1200)
+          if (!alive(id)) return
+        }
+      } catch {
+        // Keep the card, drop the voice step.
+      }
+      setListen(id, 'off')
+    }
+
+    const listenYesNo = (id: number) =>
+      listenFor(id, YESNO_MS, async (heard) => {
+        const { status } = await api.interpretYesNo(heard)
+        if (!alive(id) || status === 'unclear') return false
+        if (status === 'yes') accept()
+        else cancel()
+        return true
+      })
+
+    const listenChoice = (id: number, choice: ChoiceResponse) =>
+      listenFor(id, CHOOSE_MS, async (heard) => {
+        const refs = choice.candidates.map(({ id: cid, name, description }) => ({ id: cid, name, description }))
+        const r = await api.interpretChoice(heard, refs)
+        const picked = r.status === 'chosen' && choice.candidates.find((c) => c.id === r.customer_id)
+        if (!alive(id) || !picked) return false
+        pick(picked, true)
+        return true
+      })
+
+    const answerByVoice = (id: number, card: CardPhase) =>
+      card.name === 'choosing' ? listenChoice(id, card.choice) : listenYesNo(id)
+
+    /** Shows a card, reads it aloud, then listens (only if the shopkeeper was speaking). */
+    const present = async (id: number, card: CardPhase, byVoice: boolean) => {
+      setPhase(card)
+      await say(card.name === 'choosing' ? whichOne(card.choice.candidates[0]?.name ?? '', card.choice.candidates.map((c) => c.description)) : card.draft.text, () => alive(id))
+      if (!alive(id)) return
+      if (byVoice) await answerByVoice(id, card)
+      else setListen(id, 'off')
+    }
+
+    const showAnswer = async (
+      id: number,
+      answer: Omit<Extract<Phase, { name: 'answering' }>, 'name'>,
+    ) => {
+      setPhase({ name: 'answering', ...answer })
+      await say(answer.text, () => alive(id))
+    }
+
+    const understand = async (id: number, transcript: string, byVoice: boolean) => {
+      if (!transcript.trim()) {
+        setPhase({ name: 'unclear', transcript })
+        return
+      }
+      setPhase({ name: 'interpreting', transcript })
+      const r = await api.interpret(transcript)
+      if (!alive(id)) return
+      switch (r.status) {
+        case 'ready': {
+          const draft: Draft = {
+            action: r.action, customer: r.customer, amount: r.amount, note: r.note, transcript: r.transcript,
+            target: r.target_entry, balanceAfter: r.balance_after,
+            text: readback({ ...r, target: r.target_entry }),
+          }
+          return present(id, { name: 'confirming', draft, listen: 'speaking' }, byVoice)
+        }
+        case 'needs_choice':
+          return present(id, { name: 'choosing', choice: r, listen: 'speaking' }, byVoice)
+        case 'needs_new_customer': {
+          const draft: NewDraft = {
+            action: r.action, name: r.new_customer_name, amount: r.amount, note: r.note,
+            transcript: r.transcript, text: newCustomer(r.new_customer_name, r.action, r.amount),
+          }
+          return present(id, { name: 'confirming_new', draft, listen: 'speaking' }, byVoice)
+        }
+        case 'answer':
+          return showAnswer(id, {
+            customer: r.customer, balance: r.balance, text: owes(r.customer, r.balance), transcript: r.transcript,
+          })
+        case 'unclear': {
+          setPhase({ name: 'unclear', transcript: r.transcript })
+          await say(unclear, () => alive(id))
+        }
+      }
+    }
+
+    const submitText = (text: string) => {
+      const id = begin()
+      unlockAudio()
+      understand(id, text, false).catch((cause: unknown) => fail(id, flowError(cause), () => submitText(text)))
+    }
+
+    const runBatch = async (id: number) => {
+      const rec = await record(id, MAX_RECORD_MS)
+      if (!rec) return
+      setPhase({ name: 'recording', partial: '' })
+      const clip = await rec.done
+      if (!alive(id)) return
+      setPhase({ name: 'uploading' })
+      const { upload_url, s3_key } = await api.getUploadUrl(clip.ext)
+      await api.uploadAudio(upload_url, clip.blob)
+      if (!alive(id)) return
+      setPhase({ name: 'transcribing' })
+      const { job_name } = await api.startTranscribe(s3_key)
+      const transcript = await api.pollTranscript(job_name)
+      if (alive(id)) await understand(id, transcript, true)
+    }
+
+    /** Live words while speaking. Returns false when the batch flow has to take over. */
+    const runStream = async (id: number): Promise<boolean> => {
+      const client = streamClient()
+      if (!client) return false
+      try {
+        const { startStream } = await client
+        let finalText = ''
+        await startStream(
+          (partial) => {
+            if (alive(id) && phaseRef.current.name === 'recording') setPhase({ name: 'recording', partial })
+          },
+          (text) => {
+            finalText = text
+            if (!alive(id) || !streaming.current) return
+            streaming.current = false
+            understand(id, finalText, true).catch((cause: unknown) => fail(id, flowError(cause)))
+          },
+        )
+        if (!alive(id)) return true
+        streaming.current = true
+        setPhase({ name: 'recording', partial: '' })
+        return true
+      } catch {
+        streaming.current = false
+        return false
+      }
+    }
+
+    const startMic = () => {
+      const id = begin()
+      unlockAudio()
+      setPhase({ name: 'opening' })
+      void (async () => {
+        try {
+          if (await runStream(id)) return
+          if (alive(id)) await runBatch(id)
+        } catch (cause) {
+          const kind = flowError(cause)
+          fail(id, kind, kind === 'mic_missing' ? undefined : startMic)
+        }
+      })()
+    }
+
+    const stopMic = () => {
+      if (streaming.current) {
+        void streamClient()?.then((s) => s.stopStream()).catch(() => startMic())
+      } else if (recording.current) recording.current.stop()
+      else cancel()
+    }
+
+    const pick = (c: Candidate, byVoice = false) => {
+      const p = phaseRef.current
+      if (p.name !== 'choosing') return
+      const id = begin()
+      const { action, amount, note, transcript } = p.choice
+      const customer = { id: c.id, name: c.name, description: c.description }
+      if (action === 'query_balance') {
+        const balance = lookUp.current(c.id) ?? null
+        void showAnswer(id, {
+          customer, balance, transcript, text: balance === null ? c.confirm_text : owes(customer, balance),
+        })
+        return
+      }
+      const draft: Draft = {
+        action, customer, amount, note, transcript,
+        target: c.target_entry ?? null, balanceAfter: c.balance_after ?? null,
+        text: readback({ action, customer, amount, target: c.target_entry ?? null }),
+      }
+      void present(id, { name: 'confirming', draft, listen: 'speaking' }, byVoice)
+    }
+
+    const saveDraft = async (id: number, draft: Draft) => {
+      const { entry_id, balance } = await api.saveEntry({
+        action: draft.action,
+        customer_id: draft.customer.id,
+        ...(draft.amount === null ? {} : { amount: draft.amount }),
+        note: draft.note,
+        transcript: draft.transcript,
+        ...(draft.target ? { entry_id: draft.target.entry_id } : {}),
+      })
+      // Tell the ledger even if the shopkeeper has already started the next sentence.
+      onSaved({ customerId: draft.customer.id, entryId: entry_id })
+      if (!alive(id)) return
+      setPhase({ name: 'saved', customer: draft.customer, balance })
+      await pause(SAVED_MS)
+      if (alive(id)) setPhase({ name: 'idle' })
+    }
+
+    const saveNew = async (id: number, draft: NewDraft) => {
+      if (!draft.createdId) {
+        const made = await api.createCustomer({ name: draft.name, name_hi: draft.name, description: '' })
+        draft.createdId = made.customer_id
+      }
+      await saveDraft(id, {
+        action: draft.action, customer: { id: draft.createdId, name: draft.name, description: '' },
+        amount: draft.amount, note: draft.note, transcript: draft.transcript,
+        target: null, balanceAfter: null, text: draft.text,
+      })
+    }
+
+    const write = (transcript: string, job: (id: number) => Promise<void>) => {
+      const id = begin()
+      setPhase({ name: 'saving', transcript })
+      job(id).catch((cause: unknown) => {
+        const kind = flowError(cause)
+        // A lost reply may still have been saved, so never offer a blind retry for it.
+        const unsure = kind === 'timeout' || kind === 'offline'
+        fail(id, unsure ? 'unsure' : kind, unsure ? undefined : () => write(transcript, job))
+      })
+    }
+
+    const accept = () => {
+      const p = phaseRef.current
+      if (p.name === 'confirming') write(p.draft.transcript, (id) => saveDraft(id, p.draft))
+      if (p.name === 'confirming_new') write(p.draft.transcript, (id) => saveNew(id, p.draft))
+    }
+
+    /** Stops the voice step but keeps the card, for when the shopkeeper starts using their hands. */
+    const hold = () => {
+      const p = phaseRef.current
+      if (!('listen' in p) || p.listen === 'off') return
+      begin()
+      setPhase({ ...p, listen: 'off' })
+    }
+    const revise = (action: Action, amount: number) => {
+      const p = phaseRef.current
+      if (p.name !== 'confirming') return
+      hold()
+      const { draft } = p
+      const sign = (a: Action) => ((a === 'change_amount' ? draft.target?.type : a) === 'payment' ? -1 : 1)
+      const before = (draft.balanceAfter ?? 0) - sign(draft.action) * (draft.amount ?? 0)
+      const next = { ...draft, action, amount }
+      setPhase({
+        name: 'confirming',
+        listen: 'off',
+        draft: {
+          ...next,
+          balanceAfter: draft.balanceAfter === null ? null : before + sign(action) * amount,
+          text: readback(next),
+        },
+      })
+    }
+    const rename = (name: string) => {
+      const p = phaseRef.current
+      if (p.name !== 'confirming_new') return
+      hold()
+      setPhase({ ...p, listen: 'off', draft: { ...p.draft, name, text: newCustomer(name, p.draft.action, p.draft.amount) } })
+    }
+
+    const withCard = (next: (id: number, card: CardPhase) => Promise<void>) => {
+      const p = phaseRef.current
+      if (!('listen' in p)) return
+      const id = begin()
+      unlockAudio()
+      void next(id, p)
+    }
+    const replay = () => withCard((id, card) => present(id, { ...card, listen: 'speaking' }, false))
+    const answer = () => withCard((id, card) => answerByVoice(id, card))
+
+    return { startMic, stopMic, submitText, pick, accept, cancel, replay, answer, hold, revise, rename }
+  }, [onSaved])
+
+  useEffect(
+    () => () => {
+      run.current += 1
+      recording.current?.stop()
+      stopPlayback()
+    },
+    [],
+  )
+
+  /** Leaving the screen closes the mic, but a save already under way is allowed to finish. */
+  const leave = useCallback(() => {
+    if (phaseRef.current.name !== 'saving') actions.cancel()
+  }, [actions])
+
+  return { phase, leave, ...actions }
+}
+
+export type VoiceFlow = ReturnType<typeof useVoiceFlow>
