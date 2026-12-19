@@ -1,0 +1,30 @@
+{"utterance": "Priya has paid all the money and finished it", "expect": {"status": "ready", "action": "payment", "customer_ids": ["c005"], "amount": 180, "lang": "en"}}
+{"utterance": "Pooja and Aslam have given all their amount", "expect": {"status": "ready", "action": "payment", "customer_ids": ["c011"], "amount": 500, "more": [{"action": "payment", "amount": 640}]}}
+{"utterance": "Imran bought a lace of Rs. 50", "expect": {"status": "ready", "action": "credit", "customer_ids": ["c010"], "amount": 50, "note": "lays"}}
+{"utterance": "the Ramesh with 1200 paid 200", "expect": {"status": "ready", "action": "payment", "customer_ids": ["c002"], "amount": 200}}
+{"utterance": "Ramesh took 50 rupees of milk", "expect": {"status": "needs_choice", "action": "credit", "customer_ids": ["c001", "c002"], "amount": 50}}
+{"utterance": "Zyada wala Ramesh ne 300 diye", "expect": {"status": "ready", "action": "payment", "customer_ids": ["c002"], "amount": 300, "lang": "hinglish"}}
+{"utterance": "Dairy wale Ramesh ka poora hisaab clear ho gaya", "expect": {"status": "ready", "action": "payment", "customer_ids": ["c001"], "amount": 450}}
+{"utterance": "Ramesh ne poora paisa de diya", "expect": {"status": "needs_choice", "action": "payment", "customer_ids": ["c001", "c002"], "amount": null}}
+{"utterance": "Sunita took 100 and gave 50", "expect": {"status": "ready", "action": "credit", "customer_ids": ["c003"], "amount": 100, "more": [{"action": "payment", "amount": 50}]}}
+{"utterance": "Vikram ne 200 ka atta liya aur Kamla ne 100 wapas kiye", "expect": {"status": "ready", "action": "credit", "customer_ids": ["c008"], "amount": 200, "more": [{"action": "payment", "amount": 100}]}}
+{"utterance": "and 50 more for milk", "history": [{"said": "Sunita took 100 rupees of rice", "did": "SAVED: credit 100 (rice) for Sunita [c003]"}], "expect": {"status": "ready", "action": "credit", "customer_ids": ["c003"], "amount": 50, "note": "milk"}}
+{"utterance": "usne 20 rupaye diye", "history": [{"said": "Aslam ne 80 ka saman liya", "did": "SAVED: credit 80 for Aslam [c006]"}], "expect": {"status": "ready", "action": "payment", "customer_ids": ["c006"], "amount": 20}}
+{"utterance": "same for Pooja", "history": [{"said": "Imran took Maggi for 40", "did": "SAVED: credit 40 (Maggi) for Imran [c010]"}], "expect": {"status": "ready", "action": "credit", "customer_ids": ["c011"], "amount": 40}}
+{"utterance": "fifty rupees", "history": [{"said": "Imran took dal", "did": "ASKED: \"How much was the dal?\""}], "expect": {"status": "ready", "action": "credit", "customer_ids": ["c010"], "amount": 50}}
+{"utterance": "no, make it 70", "history": [{"said": "Deepak took sugar for 50", "did": "WAITING FOR YES: credit 50 (sugar) for Deepak [c012]"}], "expect": {"status": "ready", "action": "credit", "customer_ids": ["c012"], "amount": 70}}
+{"utterance": "cancel what I just said", "history": [{"said": "Sunita took milk for 40", "did": "SAVED: credit 40 (milk) for Sunita [c003]"}], "expect": {"status": "ready", "action": "cancel_last", "customer_ids": ["c003"], "amount": null}}
+{"utterance": "Kamla ki aakhri entry hata do", "expect": {"status": "ready", "action": "cancel_last", "customer_ids": ["c009"], "amount": null}}
+{"utterance": "विक्रम की आखिरी एंट्री 60 कर दो", "expect": {"status": "ready", "action": "change_amount", "customer_ids": ["c008"], "amount": 60, "lang": "hi"}}
+{"utterance": "प्रिया ने पूरे पैसे दे दिए", "expect": {"status": "ready", "action": "payment", "customer_ids": ["c005"], "amount": 180, "lang": "hi"}}
+{"utterance": "सुनीता ने डेढ़ सौ की चीनी ली", "expect": {"status": "ready", "action": "credit", "customer_ids": ["c003"], "amount": 150, "lang": "hi", "note": "sugar"}}
+{"utterance": "कमला और दीपक ने पूरा हिसाब चुका दिया", "expect": {"status": "ready", "action": "payment", "customer_ids": ["c009"], "amount": 220, "more": [{"action": "payment", "amount": 75}], "lang": "hi"}}
+{"utterance": "असलम पर कितना बाकी है", "expect": {"status": "answer", "action": null, "customer_ids": ["c006"], "amount": null, "lang": "hi"}}
+{"utterance": "Sunita took some rice", "expect": {"status": "say", "action": null, "customer_ids": [], "amount": null, "listen": true}}
+{"utterance": "somebody paid 100 rupees", "expect": {"status": "say", "action": null, "customer_ids": [], "amount": null, "listen": true}}
+{"utterance": "Mahesh paid 200 rupees", "expect": {"status": "say", "action": null, "customer_ids": [], "amount": null}}
+{"utterance": "Geeta has cleared everything", "expect": {"status": "say", "action": null, "customer_ids": [], "amount": null}}
+{"utterance": "Who owes me the most?", "expect": {"status": "say", "action": null, "customer_ids": [], "amount": null, "says": ["Ramesh", "1200"]}}
+{"utterance": "New customer Farhan, tailor, took 90 rupees of Surf Excel", "expect": {"status": "needs_new_customer", "action": "credit", "customer_ids": [], "amount": 90, "note": "surf excel"}}
+{"utterance": "Aslam ne do sau saath ka chawal liya", "expect": {"status": "ready", "action": "credit", "customer_ids": ["c006"], "amount": 260}}
+{"utterance": "What did Sunita buy last?", "expect": {"status": "say", "action": null, "customer_ids": [], "amount": null, "says": ["milk"]}}

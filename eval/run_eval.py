@@ -18,8 +18,12 @@ sys.path[:0] = [
     os.path.join(HERE, "..", "backend"),
     os.path.join(HERE, "..", "backend", "voice"),
 ]
-from shared import llm
+os.environ.setdefault("BUCKET", "none")
+os.environ.setdefault("AWS_DEFAULT_REGION", "ap-south-1")
+os.environ.setdefault("AWS_EC2_METADATA_DISABLED", "true")
+from shared import db, llm
 import decide as D
+import lambda_function as voice
 
 customers = json.load(open(os.path.join(HERE, "customers.json"), encoding="utf-8"))
 FAKE_ENTRY = {
@@ -30,7 +34,34 @@ FAKE_ENTRY = {
 }
 
 
-def run(utterance):
+def entries_of(cid):
+    """A short history that adds up to the balance, newest first."""
+    balance = next(c["balance"] for c in customers if c["customer_id"] == cid)
+    return [
+        {"entry_id": f"{cid}-2", "type": "credit", "amount": 40, "note": "milk", "ts": "2026-12-18T06:00:00.000Z"},
+        {"entry_id": f"{cid}-1", "type": "credit" if balance >= 40 else "payment", "amount": abs(balance - 40),
+         "note": "", "ts": "2026-12-02T06:00:00.000Z"},
+    ]
+
+
+# The agent reads these customers instead of a database. Nothing here can save.
+db.set_shop("eval")
+db.list_customers = lambda: customers
+db.entries_for = entries_of
+db.balance = lambda cid: next(c["balance"] for c in customers if c["customer_id"] == cid)
+
+
+def run(utterance, history=(), language=""):
+    """The whole agent turn. EVAL_OLD=1 scores the older single answer instead."""
+    if os.environ.get("EVAL_OLD"):
+        return run_old(utterance)
+    return voice.ask_agent({
+        "customers": [{"id": c["customer_id"], "balance": c["balance"]} for c in customers],
+        "history": list(history), "language": language,
+    }, utterance)
+
+
+def run_old(utterance):
     out = llm.interpret_entry(utterance, customers)
     return D.decide(out, customers, utterance, lambda cid: FAKE_ENTRY, lambda cid: 0)
 
@@ -44,7 +75,16 @@ def ids_of(r):
 
 
 def passed(exp, r):
-    if r["status"] != exp["status"]:
+    # Asking a short question is what "unclear" meant in the older sets.
+    if r["status"] != exp["status"] and (exp["status"], r["status"]) != ("unclear", "say"):
+        return False
+    if exp.get("note") and exp["note"] not in (r.get("note") or "").lower():
+        return False
+    if exp.get("lang") and r.get("lang") != exp["lang"]:
+        return False
+    if exp.get("listen") is not None and r.get("listen") != exp["listen"]:
+        return False
+    if any(str(x).lower() not in r.get("text", "").lower() for x in exp.get("says") or []):
         return False
     if exp.get("action") and r.get("action") != exp["action"]:
         return False
@@ -81,7 +121,7 @@ def main(path):
         if idx > 0 and delay > 0:
             time.sleep(delay)
         started = time.perf_counter()
-        exp, r = row["expect"], run(row["utterance"])
+        exp, r = row["expect"], run(row["utterance"], row.get("history") or ())
         times.append(time.perf_counter() - started)
         models[llm.last_call.get("model") or "none"] += 1
         cat = exp["status"] + ("/" + exp["action"] if exp.get("action") else "")
