@@ -1,7 +1,7 @@
 import { BellSimpleIcon, BookOpenTextIcon, CalendarBlankIcon, CheckCircleIcon, MicrophoneIcon } from '@phosphor-icons/react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Link, useLocation, useOutlet } from 'react-router'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Link, useLocation, useNavigation, useOutlet } from 'react-router'
 import { ease, spring } from '../lib/motion'
 import { useWide } from '../lib/wide'
 import { ShopProvider } from '../lib/shop'
@@ -39,8 +39,11 @@ function Page({ dir, children }: { dir: number; children: ReactNode }) {
   )
 }
 
-function Tabs({ path, hidden }: { path: string; hidden: boolean }) {
+function Tabs({ path: here, hidden }: { path: string; hidden: boolean }) {
+  // Follows the tap at once, even if the next screen is still loading.
+  const path = useNavigation().location?.pathname ?? here
   const onRed = useWide() || path.startsWith('/app/speak')
+  const at = Math.max(0, TABS.findIndex((t) => path.startsWith(t.to)))
   return (
     <motion.nav
       aria-label="Main"
@@ -54,13 +57,14 @@ function Tabs({ path, hidden }: { path: string; hidden: boolean }) {
         <img src="favicon.svg" width="36" height="36" alt="" />
         Khata Munshi
       </Link>
-      <ul className={`tabs glass ${onRed ? 'on-red' : 'light'}`}>
+      <ul className={`tabs glass ${onRed ? 'on-red' : 'light'}`} style={{ '--at': at } as CSSProperties}>
+        {/* Moved by CSS, so it stays smooth while the next screen is being drawn. */}
+        <li className="tab-pill" aria-hidden="true" />
         {TABS.map(({ to, label, Icon }) => {
           const active = path.startsWith(to)
           return (
             <li key={to} className={to === '/app/speak' ? 'tab-speak' : undefined}>
               <Link to={to} aria-current={active ? 'page' : undefined}>
-                {active && <motion.span layoutId="tab" className="tab-pill" transition={spring} />}
                 <span className="tab-icon">
                   <Icon size={22} weight={active || to === '/app/speak' ? 'fill' : 'regular'} />
                 </span>
@@ -133,6 +137,14 @@ export function Shell() {
     [drop],
   )
   const value = useMemo(() => ({ toast, setQuiet }), [toast])
+
+  // Fetch the other tabs early, so the first visit to each one opens without a wait.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void Promise.allSettled([import('./Speak'), import('./LedgerLayout'), import('./Customer'), import('./Reminders'), import('./Today')])
+    }, 600)
+    return () => clearTimeout(timer)
+  }, [])
 
   useEffect(() => {
     const name = TABS.find((t) => pathname.startsWith(t.to))?.label
