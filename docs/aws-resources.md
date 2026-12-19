@@ -59,3 +59,5 @@ All customer/entry/reminder/summary partition keys are prefixed with `<shop_id>#
 * **Latency (`GET /ledger`):** `225 ms` (call 1), `90 ms` (warm call 2).
 * **30-way parallel burst (`GET /ledger`):** `26` × `200`, `4` × `503 Service Unavailable` (new-account Lambda burst/concurrency throttling limit during verification).
 * **Multi-shop isolation:** Verified `demo` (12 customers), `test1@example.com` (12 customers), and `test2@example.com` (0 customers).
+* **AWS Cost Explorer (Dec 1–19, 2026, estimated):** `$0.00 USD` across all services (Lambda, API Gateway, DynamoDB, S3, Bedrock, Polly, CloudWatch, SNS — Free Tier / credits applied; `$10` budget alert active).
+* **Hygiene audit:** `DEMO_KEY` removed from both Lambdas, `x-demo-key` removed from CORS, S3 Block Public Access + `expire-1-day` enabled, both EventBridge schedules enabled, `MODEL_ID` / `BEDROCK_REGION` / `BUCKET` match across both Lambdas, `0` secret hits in git history.

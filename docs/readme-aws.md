@@ -29,4 +29,4 @@ All services run serverless in **Asia Pacific (Mumbai), `ap-south-1`**.
 
 * **Warm ledger read (`GET /ledger`):** `90 ms` (`225 ms` on first call), well under the `500 ms` target.
 * **30-way parallel burst test:** `26/30` returned `200`; `4` returned `503 Service Unavailable` under the new AWS account's burst/concurrency limit.
-* **Cost:** Serverless pay-per-use with a `10 USD` monthly AWS Budget alert (fill in exact Cost Explorer total before final submission).
+* **Cost:** Serverless pay-per-use with a `10 USD` monthly AWS Budget alert. Cost Explorer net spend for **Dec 1–19, 2026** (estimated): **`$0.00 USD`** across all services (Free Tier / credits applied).
