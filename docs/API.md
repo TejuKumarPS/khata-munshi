@@ -1,0 +1,149 @@
+# API contract
+
+What the frontend calls today, and what it expects back. The same shapes are in `frontend/src/lib/types.ts`, and `frontend/src/mock.ts` is a working example of each answer.
+
+Owners: **A** is voice and AI (Lambda `khata-voice`), **B** is backend and data (Lambda `khata-data`).
+
+## Rules for every call
+
+- The base URL comes from `VITE_API_BASE`. There is no `/v1` prefix.
+- The app sends `x-demo-key` today. After login is switched on it will send `authorization: Bearer <Cognito ID token>`, and the shop comes from the token's `sub`.
+- Every POST has `content-type: application/json`. Allow both headers in CORS.
+- Every answer is JSON, including errors: `{"error": "short message"}` with 400 (bad input), 401 (key or token) or 500.
+- Money is whole rupees. Times are ISO 8601 in UTC. Days are Indian dates, such as `2026-12-18`.
+- The app gives up on a call after 20 seconds. It never repeats a save by itself.
+
+## Routes
+
+| Route | Owner | Request | Answer |
+| --- | --- | --- | --- |
+| `POST /voice/upload-url` | A | `{"ext": "webm"}` | `{"upload_url", "s3_key"}` |
+| `POST /voice/transcribe` | A | `{"s3_key"}` | `{"job_name"}` |
+| `GET /voice/transcribe?job=NAME` | A | | `{"status", "transcript"}` |
+| `POST /voice/interpret` | A | see below | see below |
+| `GET /ledger` | B | | `{"customers": [...], "total_due"}` |
+| `GET /entries?customer_id=c001` | B | | `{"entries": [...]}`, newest first |
+| `POST /customers` | B | `{"name", "name_hi", "description"}` | `{"customer_id", "name"}` |
+| `POST /entries` | B | see below | `{"ok": true, "entry_id", "balance"}` |
+| `POST /speak` | B | `{"text", "lang": "hi-IN"}` | `{"audio_base64", "content_type": "audio/mpeg"}` |
+| `GET /reminders`, `POST /reminders/refresh` | B | | `{"reminders": [...]}` |
+| `GET /summary`, `POST /summary/refresh` | B | | the summary object |
+| `POST /demo/reset` | B | | `{"ok": true}` |
+| `GET /me` | B | login only | `{"user", "shop"}`, with `shop` as `null` before setup |
+| `POST /shop` | B | login only: `{"shop_name", "load_sample"}` | `{"user", "shop"}` |
+
+The app sends `lang: "hi-IN"` because that voice reads both languages. The text is English.
+
+## One spoken entry, step by step
+
+1. The app records up to 15 seconds and asks for an upload URL. `ext` depends on the browser.
+2. It sends the audio with a plain `PUT` to `upload_url`, with **no extra headers**. Do not sign a content type into the URL.
+3. It starts transcription, then asks for the result every 1.5 seconds for up to 60 seconds. `status` is `IN_PROGRESS`, `COMPLETED` or `FAILED`.
+4. It sends the words to `/voice/interpret` with `"mode": "entry"`.
+5. If several customers match, the shopkeeper taps one or says which (`"mode": "choose"`).
+6. It plays `readback_text` through `/speak` and shows a confirm card. The shopkeeper taps Confirm or says yes (`"mode": "yesno"`).
+7. Only then does it call `POST /entries`.
+
+Typing an entry skips steps 1 to 3.
+
+## Interpret, mode `entry`
+
+```json
+{"transcript": "Ramesh ne do sau ka udhaar liya", "mode": "entry"}
+```
+
+The answer always has a `status` and the `transcript`.
+
+| `status` | When | Other fields |
+| --- | --- | --- |
+| `ready` | One customer matches | `action`, `customer`, `amount`, `note`, `target_entry`, `balance_after`, `readback_text` |
+| `needs_choice` | Several match | `action`, `amount`, `note`, `question_text`, `candidates` |
+| `needs_new_customer` | A credit for an unknown name. A payment for one is `unclear` | `action`, `new_customer_name`, `amount`, `note`, `readback_text` |
+| `answer` | A balance question | `customer`, `balance`, `readback_text` |
+| `unclear` | Not understood | `readback_text` |
+
+`action` is `credit`, `payment`, `change_amount` or `cancel_last`. In `needs_choice` it can also be `query_balance`.
+
+```json
+{
+  "status": "ready",
+  "action": "credit",
+  "customer": {"id": "c001", "name": "Ramesh", "description": "dairy wala"},
+  "amount": 200,
+  "note": "chai patti",
+  "target_entry": null,
+  "balance_after": 650,
+  "readback_text": "Ramesh, dairy wala. 200 rupees on credit. Is that right?",
+  "transcript": "Ramesh ne do sau ka udhaar liya"
+}
+```
+
+```json
+{
+  "status": "needs_choice",
+  "action": "credit",
+  "amount": 200,
+  "note": "",
+  "question_text": "Which Ramesh? Dairy wala or bhaiya?",
+  "candidates": [
+    {"id": "c001", "name": "Ramesh", "description": "dairy wala", "confirm_text": "Ramesh, dairy wala. 200 rupees on credit. Is that right?", "target_entry": null, "balance_after": 650},
+    {"id": "c002", "name": "Ramesh", "description": "bhaiya, B-block", "confirm_text": "Ramesh, bhaiya. 200 rupees on credit. Is that right?", "target_entry": null, "balance_after": 1400}
+  ],
+  "transcript": "Ramesh ne do sau ka udhaar liya"
+}
+```
+
+- `target_entry` is filled only for corrections: `{"entry_id", "type", "amount", "ts"}`, the customer's newest entry that is not voided.
+- For a balance question about two people with one name, `action` is `query_balance` and each `confirm_text` is the answer. Nothing is saved.
+- For a new customer, the app calls `POST /customers` after the yes, then `POST /entries` with the new id.
+
+## Interpret, modes `choose` and `yesno`
+
+```json
+{"transcript": "dairy wala", "mode": "choose", "candidates": [{"id": "c001", "name": "Ramesh", "description": "dairy wala"}]}
+```
+
+Answer: `{"status": "chosen", "customer_id": "c001"}` or `{"status": "unclear"}`.
+
+```json
+{"transcript": "haan sahi hai", "mode": "yesno"}
+```
+
+Answer: `{"status": "yes"}`, `{"status": "no"}` or `{"status": "unclear"}`.
+
+## Save an entry
+
+```json
+{"action": "credit", "customer_id": "c001", "amount": 200, "note": "chai patti", "transcript": "Ramesh ne do sau ka udhaar liya"}
+```
+
+| `action` | Also needs |
+| --- | --- |
+| `credit`, `payment` | `amount` |
+| `change_amount` | `entry_id` and the new `amount` |
+| `cancel_last` | nothing |
+
+A change or a cancel marks the old entry `voided`. It stays in the list and the app strikes it out.
+
+## Objects
+
+| Object | Fields |
+| --- | --- |
+| Ledger customer | `customer_id`, `name`, `name_hi`, `description`, `description_hi`, `balance`, `last_entry_ts`, `days_since_last_entry`, `overdue` |
+| Entry | `entry_id`, `ts`, `type` (`credit` or `payment`), `amount`, `note`, `voided`, `voided_reason` |
+| Reminder | `customer_id`, `name`, `balance`, `days_since_last_entry`, `message_hi`, `whatsapp_url` |
+| Summary | `date`, `total_credit`, `total_paid`, `entries_count`, `total_due`, `top_dues`, `text_hi` |
+
+- `balance` is credits minus payments, leaving out voided entries. Below zero means the customer paid in advance.
+- `overdue` is true when the balance is above 0 and the last entry was 7 or more days ago.
+- `whatsapp_url` is `https://wa.me/?text=` plus the encoded message, with no phone number.
+- `top_dues` is a list of `{"name", "balance"}`.
+
+## Live transcription (A)
+
+Add `frontend/src/stream.js` and set `VITE_STREAMING=true`. The app finds the file by itself. Without it, the app uses the upload steps above.
+
+```js
+export async function startStream(onPartial, onFinal) {} // call them with the text so far, and the final text
+export async function stopStream() {}
+```
