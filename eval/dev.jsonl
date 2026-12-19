@@ -56,3 +56,7 @@
 {"utterance": "Kamla paid back 120 rupees", "expect": {"status": "ready", "action": "payment", "customer_ids": ["c009"], "amount": 120}}
 {"utterance": "How much does Imran owe me?", "expect": {"status": "answer", "action": null, "customer_ids": ["c010"], "amount": null}}
 {"utterance": "Abhishek bought oil for 990 rupees", "expect": {"status": "needs_new_customer", "action": "credit", "customer_ids": [], "amount": 990}}
+{"utterance": "Kiran ne 100 ka saamaan liya aur 50 diye", "expect": {"status": "needs_new_customer", "action": "credit", "customer_ids": [], "amount": 100, "more": [{"action": "payment", "amount": 50}]}}
+{"utterance": "Sunita took 100 rupees of groceries and paid back 50", "expect": {"status": "ready", "action": "credit", "customer_ids": ["c003"], "amount": 100, "more": [{"action": "payment", "amount": 50}]}}
+{"utterance": "Aslam ne 300 ka rashan liya aur 200 wapas diye", "expect": {"status": "ready", "action": "credit", "customer_ids": ["c006"], "amount": 300, "more": [{"action": "payment", "amount": 200}]}}
+{"utterance": "सुनीता ने 150 का दूध लिया और 100 दिए", "expect": {"status": "ready", "action": "credit", "customer_ids": ["c003"], "amount": 150, "more": [{"action": "payment", "amount": 100}]}}

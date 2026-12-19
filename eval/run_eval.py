@@ -1,6 +1,9 @@
 import collections
+import csv
 import json
 import os
+import re
+import statistics
 import sys
 import time
 
@@ -49,17 +52,38 @@ def passed(exp, r):
         return False
     if exp.get("amount") is not None and r.get("amount") != exp["amount"]:
         return False
-    return True
+    # Every entry in a two-entry sentence has to be right, and no extra ones may appear.
+    more = [{"action": m["action"], "amount": m["amount"]} for m in r.get("more") or []]
+    return more == (exp.get("more") or [])
+
+
+def load(path):
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        if path.endswith(".csv"):
+            return [
+                {"utterance": r["utterance"], "expect": {
+                    "status": r["status"],
+                    "action": r["action"] or None,
+                    "customer_ids": [c for c in re.split(r"[;,\s]+", r["customer_ids"] or "") if c],
+                    "amount": int(r["amount"]) if r["amount"] else None,
+                }}
+                for r in csv.DictReader(f) if r["utterance"]
+            ]
+        return [json.loads(line) for line in f if line.strip()]
 
 
 def main(path):
     delay = float(os.environ.get("EVAL_DELAY", "0"))
-    rows = [json.loads(l) for l in open(path, encoding="utf-8") if l.strip()]
+    rows = load(path)
+    times, models = [], collections.Counter()
     stats, fails = collections.defaultdict(lambda: [0, 0]), []
     for idx, row in enumerate(rows):
         if idx > 0 and delay > 0:
             time.sleep(delay)
+        started = time.perf_counter()
         exp, r = row["expect"], run(row["utterance"])
+        times.append(time.perf_counter() - started)
+        models[llm.last_call.get("model") or "none"] += 1
         cat = exp["status"] + ("/" + exp["action"] if exp.get("action") else "")
         stats[cat][1] += 1
         if passed(exp, r):
@@ -74,6 +98,8 @@ def main(path):
     lines = [
         f"File: {os.path.basename(path)}",
         f"Exact match: {ok} of {total}",
+        f"Seconds: median {statistics.median(times):.1f}, worst {max(times):.1f}",
+        "Answered by: " + ", ".join(f"{m} {n}" for m, n in models.most_common()),
         "",
     ] + [f"{c}: {a} of {b}" for c, (a, b) in sorted(stats.items())]
     print("\n".join(lines))

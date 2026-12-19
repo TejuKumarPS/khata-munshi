@@ -33,7 +33,7 @@ rows = [json.loads(l) for l in open(path, encoding="utf-8") if l.strip()]
 ok = 0
 for row in rows:
     e = row["expect"]
-    out = llm.interpret_entry(row["utterance"], customers)
+    out = (llm.interpret_entry(row["utterance"], customers).get("actions") or [{}])[0]
     good = (
         out.get("intent") == exp_intent(e)
         and sorted(out.get("customer_ids") or []) == sorted(e.get("customer_ids") or [])

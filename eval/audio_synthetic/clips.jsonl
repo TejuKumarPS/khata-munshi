@@ -1,0 +1,10 @@
+{"utterance": "Sunita took 200 rupees of rice on credit", "expect": {"status": "ready", "action": "credit", "customer_ids": ["c003"], "amount": 200}}
+{"utterance": "Aslam paid back 150 rupees", "expect": {"status": "ready", "action": "payment", "customer_ids": ["c006"], "amount": 150}}
+{"utterance": "How much does Geeta owe me?", "expect": {"status": "answer", "action": null, "customer_ids": ["c007"], "amount": null}}
+{"utterance": "Vikram took 100 rupees of dal and paid back 50", "expect": {"status": "ready", "action": "credit", "customer_ids": ["c008"], "amount": 100, "more": [{"action": "payment", "amount": 50}]}}
+{"utterance": "Kiran took 90 rupees of milk", "expect": {"status": "needs_new_customer", "action": "credit", "customer_ids": [], "amount": 90}}
+{"utterance": "सुनीता ने 250 का आटा उधार लिया", "expect": {"status": "ready", "action": "credit", "customer_ids": ["c003"], "amount": 250}}
+{"utterance": "मोहन चाचा ने 300 रुपये वापस दिए", "expect": {"status": "ready", "action": "payment", "customer_ids": ["c004"], "amount": 300}}
+{"utterance": "किरण ने 100 का सामान लिया और 50 दिए", "expect": {"status": "needs_new_customer", "action": "credit", "customer_ids": [], "amount": 100, "more": [{"action": "payment", "amount": 50}]}}
+{"utterance": "रमेश ने 200 की दाल ली", "expect": {"status": "needs_choice", "action": "credit", "customer_ids": ["c001", "c002"], "amount": 200}}
+{"utterance": "पूजा का कितना बाकी है", "expect": {"status": "answer", "action": null, "customer_ids": ["c011"], "amount": null}}

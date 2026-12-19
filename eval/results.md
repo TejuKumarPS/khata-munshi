@@ -70,3 +70,27 @@ ready/credit: 14 of 14
 ready/payment: 11 of 11
 unclear: 2 of 2
 
+
+## Baseline Dec 19
+
+Typed sentences against the live backend before this change. "With the app" adds the app's own rules, which step in when the AI gives nothing.
+
+| File | AI alone | With the app |
+| --- | --- | --- |
+| dev.jsonl | 33 of 53 | 50 of 53 |
+| dev.jsonl, 5 English sentences | 0 of 5 | 5 of 5 |
+| test_B.csv | 3 of 15 | 15 of 15 |
+| test_C.csv | 14 of 15 | 15 of 15 |
+
+Most misses of the AI alone were rate limits: 37 of 38 were right when asked again slowly.
+
+| Step, live backend | Median | Worst |
+| --- | --- | --- |
+| Clip to words, through S3 and a Transcribe job | 9.2 s | 12.5 s |
+| Words to card (interpret) | 0.7 s | 2.6 s |
+| Which customer (AI) | 0.6 s | 0.8 s |
+| Yes or no (AI) | 0.5 s | 0.6 s |
+| Voice (Polly) | 0.3 s | 0.6 s |
+
+The time of a save was not measured, because that would change the shared demo shop.
+
