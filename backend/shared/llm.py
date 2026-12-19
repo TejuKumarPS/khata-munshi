@@ -23,6 +23,8 @@ Return ONLY one JSON object and no other text:
 {"intent": "credit|payment|change_amount|cancel_last|query_balance|unclear",
  "customer_ids": [],
  "new_customer_name": null,
+ "new_customer_description": null,
+ "new_customer_phone": null,
  "amount": null,
  "note": ""}
 
@@ -34,9 +36,9 @@ Meaning of intent:
 - query_balance: asks how much a customer owes (kitna baaki hai, kitna dena hai, hisaab batao).
 - unclear: anything else, or no usable customer name, or an amount is needed but missing.
 
-customer_ids: choose only from the CUSTOMERS list in the user message. Return every customer who could be the person spoken about. If the name is spoken with no other identifying word and several customers share it, return all of their ids. If the sentence has a word that matches one description (dairy wala, bhaiya, aunty, tailor), return only that customer. If nobody matches, return [] and put the spoken name in new_customer_name.
+customer_ids: choose only from the CUSTOMERS list in the user message. Return every customer who could be the person spoken about. If the name is spoken with no other identifying word and several customers share it, return all of their ids. If the sentence has a word that matches one description (dairy wala, bhaiya, aunty, tailor), return only that customer. If nobody matches, return [] and put the spoken name in new_customer_name, any identifying description in new_customer_description (e.g. "Sai building", else null), and a 10-digit phone number in new_customer_phone ONLY if actually spoken (digits only, else null).
 
-amount: whole rupees as a number. Convert spoken numbers: ek 1, do 2, teen 3, char 4, paanch 5, chhe 6, saat 7, aath 8, nau 9, das 10, bees 20, tees 30, chalis 40, pachaas 50, saath 60 (note: saath=60, saat=7), sattar 70, pachhattar 75, assi 80, nabbe 90, sau 100, do sau 200, dhai sau 250, teen sau 300, dedh sau 150, saade teen sau 350, paanch sau 500, hazaar 1000, dedh hazaar 1500, do hazaar 2000, and any other Hindi number word you know. Ignore the words rupaye, rupees, rs and the symbol ₹. Use null when no amount is spoken.
+amount: whole rupees as a number (never confuse a phone number with the amount). Convert spoken numbers: ek 1, do 2, teen 3, char 4, paanch 5, chhe 6, saat 7, aath 8, nau 9, das 10, bees 20, tees 30, chalis 40, pachaas 50, saath 60 (note: saath=60, saat=7), sattar 70, pachhattar 75, assi 80, nabbe 90, sau 100, do sau 200, dhai sau 250, teen sau 300, dedh sau 150, saade teen sau 350, paanch sau 500, hazaar 1000, dedh hazaar 1500, do hazaar 2000, and any other Hindi number word you know. Ignore the words rupaye, rupees, rs and the symbol ₹. Use null when no amount is spoken.
 
 note: the goods in one or two words if mentioned (chai patti, doodh), otherwise an empty string.
 
@@ -198,6 +200,8 @@ def interpret_entry(transcript, customers):
             "intent": "unclear",
             "customer_ids": [],
             "new_customer_name": None,
+            "new_customer_description": None,
+            "new_customer_phone": None,
             "amount": None,
             "note": "",
         }

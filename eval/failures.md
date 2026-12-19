@@ -1,1 +1,1 @@
-- "Ramesh ne sau rupaye udhaar liye"  expected {"status": "needs_choice", "action": "credit", "customer_ids": ["c001", "c002"], "amount": 100}  got unclear None [] None
+- "Ramesh took credit of 100 rupees for biscuits"  expected {"status": "needs_choice", "action": "credit", "customer_ids": ["c001", "c002"], "amount": 100}  got needs_new_customer credit [] 100

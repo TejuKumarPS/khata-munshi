@@ -1,6 +1,17 @@
+import re
+
 T_UNCLEAR = "Sorry, I did not catch that. Please say it again."
 T_NOT_FOUND = "That name is not in the ledger."
 T_NO_ENTRY = "There is no entry for this customer."
+
+
+def _phone(v):
+    if not v:
+        return None
+    digits = re.sub(r"\D", "", str(v))
+    if re.fullmatch(r"[6-9]\d{9}", digits):
+        return f"+91{digits}"
+    return None
 
 
 def _cust(c):
@@ -84,10 +95,14 @@ def decide(out, customers, transcript, get_latest, get_balance):
     if not ids:
         name = out.get("new_customer_name")
         if intent == "credit" and name:
+            desc = (out.get("new_customer_description") or "").strip() or None
+            phone = _phone(out.get("new_customer_phone"))
             return {
                 "status": "needs_new_customer",
                 "action": "credit",
                 "new_customer_name": name,
+                "new_customer_description": desc,
+                "new_customer_phone": phone,
                 "amount": amount,
                 "note": note,
                 "readback_text": "New customer {}. Add {} rupees credit?".format(

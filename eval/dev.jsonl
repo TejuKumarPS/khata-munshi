@@ -48,3 +48,6 @@
 {"utterance": "अंजलि के नाम पर 80 रुपये उधार लिख दो", "expect": {"status": "needs_new_customer", "action": "credit", "customer_ids": [], "amount": 80}}
 {"utterance": "aaj mausam kaisa hai", "expect": {"status": "unclear", "action": null, "customer_ids": [], "amount": null}}
 {"utterance": "arre woh chhodo ek cup chai banao", "expect": {"status": "unclear", "action": null, "customer_ids": [], "amount": null}}
+{"utterance": "Naya customer Amit Sai building ko 120 rupaye udhaar likh do", "expect": {"status": "needs_new_customer", "action": "credit", "customer_ids": [], "amount": 120}}
+{"utterance": "Naya customer Karan 9876543210 Sai building ko 250 rupaye udhaar likho", "expect": {"status": "needs_new_customer", "action": "credit", "customer_ids": [], "amount": 250}}
+{"utterance": "Naya customer Meena number 12345 ko 90 rupaye udhaar do", "expect": {"status": "needs_new_customer", "action": "credit", "customer_ids": [], "amount": 90}}
