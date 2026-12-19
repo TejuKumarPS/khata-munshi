@@ -2,14 +2,17 @@
 
 import os
 import re
+import time
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 from zoneinfo import ZoneInfo
 
 import boto3
 from boto3.dynamodb.conditions import Attr, Key
 from botocore.exceptions import ClientError
+
+from shared.names import has_hindi, latin
 
 REGION = os.environ.get("AWS_REGION") or os.environ.get("AWS_DEFAULT_REGION") or "ap-south-1"
 try:
@@ -140,7 +143,7 @@ def list_customers() -> List[Dict[str, Any]]:
 
 def get_customer(customer_id: str) -> Optional[Dict[str, Any]]:
     """Return a single customer for the active shop, or None."""
-    resp = customers_t.get_item(Key={"customer_id": key(customer_id)})
+    resp = customers_t.get_item(Key={"customer_id": key(customer_id)}, ConsistentRead=True)
     item = resp.get("Item")
     return plain(item) if item else None
 
@@ -173,11 +176,21 @@ def all_entries() -> List[Dict[str, Any]]:
 
 
 def latest_entry(customer_id: str) -> Optional[Dict[str, Any]]:
-    """Return the customer's newest non-voided entry, or None."""
-    for entry in entries_for(customer_id):
-        if not entry.get("voided", False):
-            return entry
-    return None
+    """Return the customer's newest non-voided entry, or None. Reads only as far back as it has to."""
+    params = {
+        "KeyConditionExpression": Key("customer_id").eq(key(customer_id)),
+        "ScanIndexForward": False,
+        "ConsistentRead": True,
+        "Limit": 10,
+    }
+    while True:
+        page = entries_t.query(**params)
+        for entry in page.get("Items", []):
+            if not entry.get("voided", False):
+                return plain(entry)
+        if "LastEvaluatedKey" not in page:
+            return None
+        params["ExclusiveStartKey"] = page["LastEvaluatedKey"]
 
 
 def _net(entries: List[Dict[str, Any]]) -> int:
@@ -189,8 +202,14 @@ def _net(entries: List[Dict[str, Any]]) -> int:
 
 
 def balance(customer_id: str) -> int:
-    """Compute current net balance in whole rupees for a customer."""
-    return _net(entries_for(customer_id))
+    """Current net balance in whole rupees."""
+    cust = get_customer(customer_id)
+    return _balance_of(cust) if cust else 0
+
+
+def _balance_of(cust: Dict[str, Any]) -> int:
+    """The running total or, for a customer not saved to since totals exist, the sum of the entries."""
+    return int(cust["balance"]) if "balance" in cust else _net(entries_for(cust["customer_id"]))
 
 
 def ledger_rows_from_data(
@@ -279,11 +298,14 @@ def add_customer(body: Dict[str, Any]) -> Dict[str, Any]:
             "existing": True,
         }
     cid = "c" + uuid.uuid4().hex[:6]
+    name_hi = (body.get("name_hi") or name).strip()
+    if has_hindi(name):
+        name, name_hi = latin(name), name
     item: Dict[str, Any] = {
         "customer_id": key(cid),
         "shop_id": sid(),
         "name": name,
-        "name_hi": (body.get("name_hi") or name).strip(),
+        "name_hi": name_hi,
         "description": (body.get("description") or "").strip(),
         "description_hi": (body.get("description_hi") or "").strip(),
         "created_at": now_iso(),
@@ -326,18 +348,20 @@ def set_customer_phone(body: Dict[str, Any]) -> Dict[str, str]:
     return {"customer_id": cid, "phone": phone}
 
 
-def add_entry(
+def _entry_item(
     customer_id: str,
     etype: str,
     amount: Any,
     note: str = "",
     transcript: str = "",
-    corrects: Optional[str] = None,
+    corrects: str = "",
     request_id: str = "",
+    nth: int = 0,
 ) -> Dict[str, Any]:
-    """Insert a new credit or payment entry for a customer in the active shop."""
+    """A new credit or payment entry. `nth` keeps entries that are saved together a millisecond apart."""
     amt = parse_amount(amount)
-    ts = now_iso()
+    at = datetime.now(timezone.utc) + timedelta(milliseconds=nth)
+    ts = at.isoformat(timespec="milliseconds").replace("+00:00", "Z")
     item: Dict[str, Any] = {
         "customer_id": key(customer_id),
         "shop_id": sid(),
@@ -350,89 +374,187 @@ def add_entry(
         "day": ist_day(ts),
         "voided": False,
         "voided_reason": "",
-        "corrects_entry_id": corrects or "",
+        "corrects_entry_id": corrects,
     }
     if request_id:
         item["request_id"] = request_id
-    entries_t.put_item(Item=item)
-    return plain(item)
+    return item
 
 
-def void_entry(customer_id: str, ts: str, reason: str) -> None:
-    """Conditionally mark a non-voided entry as voided so concurrent corrections cannot both win."""
-    try:
-        entries_t.update_item(
-            Key={"customer_id": key(customer_id), "ts": ts},
-            UpdateExpression="SET voided = :v, voided_reason = :r",
-            ConditionExpression="attribute_not_exists(voided) OR voided = :f",
-            ExpressionAttributeValues={":v": True, ":r": reason, ":f": False},
-        )
-    except ClientError as exc:
-        if exc.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException":
-            raise ValueError("entry was already changed or cancelled; please refresh") from exc
-        raise
+def _put(item: Dict[str, Any]) -> Dict[str, Any]:
+    return {"Put": {
+        "TableName": ENTRIES_TABLE, "Item": item, "ConditionExpression": "attribute_not_exists(entry_id)",
+    }}
+
+
+def _void(entry: Dict[str, Any], reason: str) -> Dict[str, Any]:
+    """Only works on an entry that is still live, so two corrections cannot both win."""
+    return {"Update": {
+        "TableName": ENTRIES_TABLE,
+        "Key": {"customer_id": key(entry["customer_id"]), "ts": entry["ts"]},
+        "UpdateExpression": "SET voided = :v, voided_reason = :r",
+        "ConditionExpression": "attribute_not_exists(voided) OR voided = :f",
+        "ExpressionAttributeValues": {":v": True, ":r": reason, ":f": False},
+    }}
+
+
+def _set_balance(cust: Dict[str, Any], before: int, after: int) -> Dict[str, Any]:
+    """
+    Writes the running total, but only if nobody changed it since it was read. Customers from
+    before running totals get theirs, added up from their entries, on their first save.
+    """
+    had = "balance" in cust
+    return {"Update": {
+        "TableName": CUSTOMERS_TABLE,
+        "Key": {"customer_id": key(cust["customer_id"])},
+        "UpdateExpression": "SET #b = :new",
+        "ConditionExpression": "#b = :old" if had else "attribute_exists(customer_id) AND attribute_not_exists(#b)",
+        "ExpressionAttributeNames": {"#b": "balance"},
+        "ExpressionAttributeValues": {":new": after, **({":old": before} if had else {})},
+    }}
+
+
+SAVE_TRIES = 4
+
+
+def _together(build: Callable[[], Any]) -> Any:
+    """
+    Runs build() -> (writes, result) and makes every write or none. If another save got in between,
+    nothing was written, so it reads everything again and repeats.
+    """
+    for attempt in range(1, SAVE_TRIES + 1):
+        writes, result = build()
+        if not writes:
+            return result
+        try:
+            _ddb.meta.client.transact_write_items(TransactItems=writes)
+            return result
+        except ClientError as exc:
+            code = exc.response.get("Error", {}).get("Code")
+            if code != "TransactionCanceledException" or attempt == SAVE_TRIES:
+                raise
+            time.sleep(0.03 * attempt)
+
+
+def _customer_or_error(cid: str) -> Dict[str, Any]:
+    cust = get_customer(cid)
+    if not cust:
+        raise ValueError(f"Unknown customer_id: {cid}")
+    return cust
+
+
+def _saved(cust: Dict[str, Any], entry_id: str, bal: int) -> Dict[str, Any]:
+    cid = cust["customer_id"]
+    return {
+        "ok": True,
+        "entry_id": entry_id,
+        "balance": bal,
+        "customer": {"id": cid, "customer_id": cid, "name": cust["name"]},
+    }
+
+
+def _seen(cid: str, request_id: str) -> List[Dict[str, Any]]:
+    """Entries this same request already wrote. A repeat comes soon after, so the newest are enough."""
+    page = entries_t.query(
+        KeyConditionExpression=Key("customer_id").eq(key(cid)),
+        ScanIndexForward=False,
+        ConsistentRead=True,
+        Limit=25,
+    )
+    return [
+        plain(e) for e in page.get("Items", [])
+        if e.get("request_id") == request_id and not e.get("voided", False)
+    ]
+
+
+def _add_entries(lines: List[Dict[str, Any]], transcript: str, request_id: str) -> List[Dict[str, Any]]:
+    """Saves one or more credits and payments, for one or more customers, all together."""
+    for line in lines:
+        if not (line.get("customer_id") or "").strip() or line.get("action") not in ("credit", "payment"):
+            raise ValueError("every entry needs a customer_id and the action credit or payment")
+        parse_amount(line.get("amount"))
+    ids = list(dict.fromkeys(line["customer_id"].strip() for line in lines))
+
+    def build():
+        people = {cid: _customer_or_error(cid) for cid in ids}
+        before = {cid: _balance_of(c) for cid, c in people.items()}
+        if request_id:
+            done = [e for cid in ids for e in _seen(cid, request_id)]
+            if done:
+                return [], [
+                    _saved(people[e["customer_id"]], e["entry_id"], before[e["customer_id"]])
+                    for e in sorted(done, key=lambda e: e["ts"])
+                ]
+        after, writes, results = dict(before), [], []
+        for nth, line in enumerate(lines):
+            cid = line["customer_id"].strip()
+            item = _entry_item(
+                cid, line["action"], line["amount"], line.get("note", ""), transcript, request_id=request_id, nth=nth,
+            )
+            after[cid] += item["amount"] if item["type"] == "credit" else -item["amount"]
+            writes.append(_put(item))
+            results.append((cid, item["entry_id"]))
+        writes += [_set_balance(people[cid], before[cid], after[cid]) for cid in ids]
+        return writes, [_saved(people[cid], entry_id, after[cid]) for cid, entry_id in results]
+
+    return _together(build)
+
+
+def _correct_last(cid: str, action: str, body: Dict[str, Any]) -> Dict[str, Any]:
+    """Changes or cancels the newest entry. Nothing is deleted: the old one is marked as voided."""
+    target_id = (body.get("entry_id") or "").strip()
+    change = action == "change_amount"
+    new_amount = parse_amount(body.get("amount")) if change else 0
+
+    def build():
+        cust = _customer_or_error(cid)
+        old = latest_entry(cid)
+        if not old:
+            raise ValueError("there is no entry to change" if change else "no active entry to cancel")
+        # Also stops a repeated cancel from taking out the entry before it.
+        if old["entry_id"] != target_id and (change or target_id):
+            raise ValueError("only the newest non-voided entry can be changed")
+        sign = 1 if old["type"] == "credit" else -1
+        before = _balance_of(cust)
+        after = before + sign * (new_amount - int(old["amount"]))
+        writes = [_void(old, "changed" if change else "cancelled")]
+        entry_id = old["entry_id"]
+        if change:
+            item = _entry_item(
+                cid, old["type"], new_amount, body.get("note") or old.get("note", ""),
+                body.get("transcript", ""), corrects=old["entry_id"],
+            )
+            entry_id = item["entry_id"]
+            writes.append(_put(item))
+        writes.append(_set_balance(cust, before, after))
+        return writes, _saved(cust, entry_id, after)
+
+    return _together(build)
 
 
 def save_entry(body: Dict[str, Any]) -> Dict[str, Any]:
-    """Apply credit, payment, change_amount, or cancel_last inside the active shop."""
+    """
+    Apply credit, payment, change_amount, or cancel_last inside the active shop.
+    {"entries": [...]} saves up to four credits and payments from one sentence: all of them or none.
+    """
+    request_id = (body.get("request_id") or "").strip()
+    transcript = body.get("transcript", "")
+    lines = body.get("entries")
+    if lines is not None:
+        if not isinstance(lines, list) or not 1 <= len(lines) <= 4 or not all(isinstance(x, dict) for x in lines):
+            raise ValueError("entries must be a list of 1 to 4")
+        results = _add_entries(lines, transcript, request_id)
+        return {**results[0], "results": results}
+
     cid = (body.get("customer_id") or "").strip()
     action = (body.get("action") or "").strip()
     if not cid or not action:
         raise ValueError("action and customer_id are required")
-
-    cust = get_customer(cid)
-    if not cust:
-        raise ValueError(f"Unknown customer_id: {cid}")
-
     if action in ("credit", "payment"):
-        request_id = (body.get("request_id") or "").strip()
-        if request_id:
-            for existing in entries_for(cid):
-                if existing.get("request_id") == request_id and not existing.get("voided", False):
-                    return {
-                        "ok": True,
-                        "entry_id": existing["entry_id"],
-                        "balance": balance(cid),
-                        "customer": {"id": cid, "customer_id": cid, "name": cust["name"]},
-                    }
-        item = add_entry(
-            cid,
-            action,
-            body.get("amount"),
-            body.get("note", ""),
-            body.get("transcript", ""),
-            request_id=request_id,
-        )
-    elif action == "change_amount":
-        target_id = (body.get("entry_id") or "").strip()
-        old = latest_entry(cid)
-        if not old or old.get("entry_id") != target_id:
-            raise ValueError("only the newest non-voided entry can be changed")
-        new_amt = parse_amount(body.get("amount"))
-        void_entry(cid, old["ts"], "changed")
-        item = add_entry(
-            cid,
-            old["type"],
-            new_amt,
-            body.get("note") or old.get("note", ""),
-            body.get("transcript", ""),
-            corrects=old["entry_id"],
-        )
-    elif action == "cancel_last":
-        old = latest_entry(cid)
-        if not old:
-            raise ValueError("no active entry to cancel")
-        void_entry(cid, old["ts"], "cancelled")
-        item = old
-    else:
-        raise ValueError(f"unknown action: {action}")
-
-    return {
-        "ok": True,
-        "entry_id": item["entry_id"],
-        "balance": balance(cid),
-        "customer": {"id": cid, "customer_id": cid, "name": cust["name"]},
-    }
+        return _add_entries([body], transcript, request_id)[0]
+    if action in ("change_amount", "cancel_last"):
+        return _correct_last(cid, action, body)
+    raise ValueError(f"unknown action: {action}")
 
 
 # ---- reminders and summaries ----

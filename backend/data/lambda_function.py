@@ -1,8 +1,10 @@
 """Main Lambda handler for khata-data (multi-shop ledger, auth setup, Polly, reminders, summary)."""
 
 import base64
+import json
 import os
 import re
+import time
 import traceback
 from typing import Any, Dict, List
 from xml.sax.saxutils import escape
@@ -115,7 +117,14 @@ def lambda_handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
         if method == "POST" and path == "/customers/phone":
             return http.resp(db.set_customer_phone(body))
         if method == "POST" and path == "/entries":
-            return http.resp(db.save_entry(body))
+            started = time.time()
+            saved = db.save_entry(body)
+            # One JSON line per save. No names or amounts.
+            print(json.dumps({
+                "at": "save", "total_ms": round((time.time() - started) * 1000),
+                "action": body.get("action") or "several", "entries": len(body.get("entries") or [0]),
+            }))
+            return http.resp(saved)
         if method == "POST" and path == "/speak":
             return http.resp(speak(body.get("text", ""), body.get("lang", "en-IN"), body.get("name", "")))
         if method == "GET" and path == "/reminders":
