@@ -42,7 +42,7 @@ for i, name in enumerate(clips):
         print("SKIP", name, "| Whisper unavailable:", e)
         continue
     listening.append(time.perf_counter() - started)
-    r = run(heard["transcript"])
+    r = run(heard["transcript"], language=heard["language"])
     total.append(time.perf_counter() - started)
     good = passed(row["expect"], r)
     ok += good

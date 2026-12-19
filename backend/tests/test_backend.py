@@ -394,6 +394,29 @@ def test_agent_which_ramesh_paid_everything(shop, keys):
     assert [(c["amount"], c["balance_after"]) for c in r["candidates"]] == [(450, 0), (1200, 0)]
 
 
+def test_agent_corrects_what_is_not_saved_yet(shop, keys):
+    waiting = [{"said": "Deepak took sugar for 50", "did": "WAITING FOR YES: credit 50 (sugar) for Deepak [c012]"}]
+    keys([proposed(entry("change_amount", ["c012"], 70))] * 2)
+    r = ask("no, make it 70", history=waiting)
+    assert (r["action"], r["amount"], r["note"], r["balance_after"]) == ("credit", 70, "sugar", 145)
+    saved = [{"said": "x", "did": "SAVED: credit 50 (sugar) for Deepak [c012]"}]
+    assert ask("make it 70", history=saved)["action"] == "change_amount"
+
+
+def test_agent_someone_new_who_took_and_gave(shop, keys):
+    keys([proposed(entry("new_customer", [], 100, new_customer_name="Kiran"),
+                   entry("payment", [], 50, new_customer_name="Kiran"))])
+    r = ask("Kiran took 100 and gave 50")
+    assert (r["status"], r["amount"], r["more"][0]["amount"]) == ("needs_new_customer", 100, 50)
+
+
+def test_agent_is_told_when_a_name_is_missing_and_a_busy_model_is_tried_again(shop, keys):
+    sent = keys([http_error(503), http_error(503), http_error(503), proposed(entry("new_customer", [], 90)),
+                 proposed(entry("new_customer", [], 90, new_customer_name="Farhan"))])
+    assert ask("New customer Farhan took 90")["new_customer_name"] == "Farhan"
+    assert len(sent) == 5 and "no new_customer_name" in json.loads(sent[4][0].data)["messages"][3]["content"]
+
+
 def test_agent_question(shop, keys):
     keys([proposed(reply="Kitne ka chawal tha? Save kar doon?", is_question=True, english_text="How much was the rice?")])
     r = ask("Sunita ne chawal liya hai")

@@ -23,7 +23,9 @@ ENTRIES, one for each thing that happened:
 - change_amount: an already saved entry had a wrong amount. amount is the right one.
 - cancel_last: remove a saved entry. "Cancel what I just said" means the customer in the last RECENT turn.
 - query_balance: how much someone owes. Always use this for the balance of a named customer.
-- new_customer: goods on credit for a name that is clearly not in CUSTOMERS. Give new_customer_name in English letters, the amount, and a description only if one was said.
+- new_customer: goods on credit for a name that is clearly not in CUSTOMERS, or when "new customer" is said. new_customer_name is required, in English letters ("New customer Farhan, tailor, took 90": name Farhan, description tailor, amount 90).
+  Propose it at once and do not ask about it, the app does that. If they also gave money in the same sentence, add a payment with the same new_customer_name.
+- Only a payment from a name not in CUSTOMERS: payment with empty customer_ids and that name in new_customer_name.
 
 WHO: customer_ids holds one id when you are sure. Names can be said with a description, or by balance: "the Ramesh with 1200", "zyada wala" (owes more), "kam wala" (owes less). If only a shared name was said, put ALL matching ids: the app then asks which one. Never pick one by guessing. Never invent an id.
 MEMORY: "and 50 more for milk", "usne 20 diye", "same for Pooja" refer to RECENT. Propose only the new part if the last turn was saved. If it is still waiting for a yes, propose the complete corrected list instead.
@@ -32,7 +34,7 @@ NOTE: the goods in one to three English words, with brands spelled right: Lays, 
 
 When the amount or the meaning is missing or unclear, leave entries empty and ask ONE short question in reply_text. For a general question about the khata, answer it in reply_text with numbers you were given, entries empty, is_question false. If the sentence has nothing to do with the shop, leave entries and reply_text empty.
 
-REPLY: reply_text is spoken aloud in REPLY_LANGUAGE: hi = Hindi in Devanagari letters, hinglish = Hindi in English letters, en = Indian English. Warm, 1 or 2 short sentences, about 15 words. Say names and amounts, amounts as digits. Nothing is saved yet, so end by asking if you should save. Never say it is saved. When you ask for something missing, ask only that, not whether to save.
+REPLY: reply_text is spoken aloud in REPLY_LANGUAGE: hi = Hindi in Devanagari letters, hinglish = Hindi in English letters, en = Indian English. Warm, 1 or 2 short sentences, about 15 words. Name every customer and say every amount as digits, also when a full balance is paid ("Pooja paid 500 and Aslam paid 640") or an entry is removed. Nothing is saved yet, so end by asking if you should save. Never say it is saved. When you ask for something missing, ask only that, not whether to save.
 - en: "Got it, Imran took Lays for 50. Save it?"
 - hi: "जी, प्रिया ने पूरे 180 दे दिए। सेव कर दूँ?"
 - hinglish: "Haan ji, Priya ne poore 180 de diye. Save kar doon?"
@@ -97,16 +99,14 @@ def _line(c):
 
 def _user(transcript, lang, customers, history):
     today = datetime.now(timezone(timedelta(hours=5, minutes=30))).strftime("%A, %d %B %Y")
-    rows = customers
-    if len(rows) > MAX_LISTED:
-        rows = sorted(rows, key=lambda c: -(c.get("balance") or 0))[:MAX_LISTED]
+    rows = sorted(customers, key=lambda c: -(c.get("balance") or 0))[:MAX_LISTED]
     listed = "\n".join(map(_line, rows))
     if len(rows) < len(customers):
         listed += f"\n({len(customers) - len(rows)} more, use find_customers)"
     total = sum(max(0, c.get("balance") or 0) for c in customers)
     recent = "\n".join(f'- said: "{h["said"]}" -> {h["did"]}' for h in history) or "(nothing yet)"
     return (
-        f"CUSTOMERS:\n{listed}\nAll together they owe {total}.\n\nTODAY: {today}\n\nRECENT:\n{recent}\n\n"
+        f"CUSTOMERS, the one who owes most first:\n{listed}\nAll together they owe {total}.\n\nTODAY: {today}\n\nRECENT:\n{recent}\n\n"
         f"REPLY_LANGUAGE: {lang}\nSENTENCE: {transcript}"
     )
 
@@ -119,13 +119,26 @@ def _arguments(call):
     return args if isinstance(args, dict) else {}
 
 
-def _talk(name, model, url, key, messages, tools, left):
+def _nameless(proposal):
+    """An entry for nobody, which the model can put right by itself when it is told."""
+    entries = proposal.get("entries")
+    return any(
+        isinstance(e, dict) and not e.get("customer_ids") and not e.get("new_customer_name")
+        for e in (entries if isinstance(entries, list) else [])
+    )
+
+
+NAMELESS = {"error": "An entry has no customer_ids and no new_customer_name. Add the name that was said, remove the "
+                     "entry if it repeats another one, or leave entries empty and ask who it is for."}
+
+
+def _talk(name, model, url, key, messages, tools, left, temperature):
     """One model, up to MAX_ROUNDS calls. Returns (proposal, rounds)."""
     looked_up = []
     for n in range(1, MAX_ROUNDS + 1):
         last = n == MAX_ROUNDS
         body = {
-            "model": model, "messages": messages, "tools": TOOLS, "temperature": 0, "max_tokens": 1200,
+            "model": model, "messages": messages, "tools": TOOLS, "temperature": temperature, "max_tokens": 1200,
             "tool_choice": {"type": "function", "function": {"name": "propose"}} if last else "required",
         }
         if name == "gemini" or "gpt-oss" in model:
@@ -137,7 +150,9 @@ def _talk(name, model, url, key, messages, tools, left):
         calls = message.get("tool_calls") or []
         for call in calls:
             if call["function"]["name"] == "propose":
-                return {**_arguments(call), "looked_up": looked_up}, n
+                proposal = _arguments(call)
+                if last or not _nameless(proposal):
+                    return {**proposal, "looked_up": looked_up}, n
         if not calls:
             # Some models answer in plain JSON instead of calling the tool.
             plain = llm._json(message.get("content") or "")
@@ -148,8 +163,11 @@ def _talk(name, model, url, key, messages, tools, left):
         messages = [*messages, message]
         for call in calls:
             tool = tools.get(call["function"]["name"])
-            result = tool(_arguments(call)) if tool else {"error": "no such tool"}
-            looked_up.append(result)
+            if call["function"]["name"] == "propose":
+                result = NAMELESS
+            else:
+                result = tool(_arguments(call)) if tool else {"error": "no such tool"}
+                looked_up.append(result)
             messages.append({
                 "role": "tool", "tool_call_id": call.get("id", ""),
                 "content": json.dumps(result, ensure_ascii=False, default=str),
@@ -171,14 +189,16 @@ def run(transcript, lang, customers, history, tools):
         {"role": "system", "content": SYSTEM},
         {"role": "user", "content": _user(transcript, lang, customers, history)},
     ]
-    for name, model, url, key in llm.chat_models():
-        if left() < 1.5:
+    # A second try for a model that was overloaded or that wrote a broken tool call. Both pass quickly.
+    models = [(*m, 0) for m in llm.chat_models()]
+    for name, model, url, key, temperature in models + [(*m[:4], 0.3) for m in models]:
+        if left() < (9 if temperature else 1.5):
             break
         if llm.resting(model):
             continue
         t = time.time()
         try:
-            proposal, rounds = _talk(name, model, url, key, messages, tools, left)
+            proposal, rounds = _talk(name, model, url, key, messages, tools, left, temperature)
         except Exception as e:
             llm.rest(model, e)
             print(f"agent {model} error:", repr(e)[:300])

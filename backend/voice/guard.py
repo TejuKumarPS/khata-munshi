@@ -151,6 +151,20 @@ def _entry(e):
     }
 
 
+WAITING = re.compile(r"^WAITING FOR YES: (credit|payment) (\d+)(?: \(([^)]*)\))? for [^\[;]*\[([^\]]+)\]$")
+
+
+def _correct_the_waiting_one(actions, history):
+    """
+    "No, make it 70" about an entry that still waits for a yes. There is nothing saved to change yet,
+    and changing the one saved before it would be wrong, so this is the same entry with another amount.
+    """
+    waiting = WAITING.match(history[-1]["did"]) if history else None
+    a = actions[0]
+    if waiting and len(actions) == 1 and a["intent"] == "change_amount" and a["customer_ids"] == [waiting[4]]:
+        a.update(intent=waiting[1], note=a["note"] or waiting[3] or "", entry_id="")
+
+
 def _amount_heard(a, only_one, heard, earlier):
     """The amount, checked against the numbers that were really said. None when it was made up."""
     amount = a["amount"]
@@ -194,6 +208,9 @@ def check(p, customers, transcript, lang, history, get_balance, get_entries):
     if len(actions) > 4:
         return _say("one_at_a_time", lang, transcript)
     actions = [D._same_person(a, customers, transcript) for a in actions]
+    _correct_the_waiting_one(actions, history)
+    # "Kiran took 100 and gave 50", and Kiran is new: the payment belongs to the same new customer.
+    joining = {a["new_customer_name"].lower() for a in actions if a["intent"] == "credit" and not a["customer_ids"]}
     for a in actions:
         if any(i not in by_id for i in a["customer_ids"]):
             a["customer_ids"] = [i for i in a["customer_ids"] if i in by_id]
@@ -201,7 +218,8 @@ def check(p, customers, transcript, lang, history, get_balance, get_entries):
                 return _say("no_one", lang, transcript, listen=True)
         if a["intent"] not in ("credit", "payment", "change_amount", "cancel_last", "query_balance"):
             return None
-        if not a["customer_ids"] and (a["intent"] != "credit" or not a["new_customer_name"]):
+        new = a["intent"] == "credit" or (a["intent"] == "payment" and a["new_customer_name"].lower() in joining)
+        if not a["customer_ids"] and not (new and a["new_customer_name"]):
             if not a["new_customer_name"]:
                 return _say("no_one", lang, transcript, listen=True)
             return _say("not_found", lang, transcript, name=a["new_customer_name"])
