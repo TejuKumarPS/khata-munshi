@@ -4,8 +4,12 @@
   min-height: 100dvh; display: flex; justify-content: center; overflow-x: clip;
   background: radial-gradient(90vw 70vh at 50% 0, var(--brand-red-lift), transparent 70%), var(--brand-red);
 }
-#main { width: 100%; max-width: 480px; display: flex; }
-.page { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+#main { width: 100%; max-width: 480px; display: grid; grid-template-columns: minmax(0, 1fr); }
+/* While changing tabs, two pages share this one place. */
+.page { position: relative; grid-area: 1 / 1; min-width: 0; display: flex; flex-direction: column; }
+/* Only what is written on a page slides. Its red bar and paper stay still, so nothing shows through at the edges. */
+.page > .bar > *, .page > .paper > * { animation: slip 340ms var(--ease); }
+@keyframes slip { from { transform: translateX(var(--from, 0)); } }
 html.sheet-open { overflow: hidden; }
 /* Speak fits the screen, so it never scrolls. Very short screens (a phone on its side) still can. */
 @media (max-width: 999px) and (min-height: 480px) {

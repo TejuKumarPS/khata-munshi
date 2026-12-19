@@ -144,12 +144,12 @@ function Report({ customer, entries }: { customer: LedgerCustomer; entries: Entr
 
 export function Customer() {
   const { id = '' } = useParams()
-  const { ledger, version, lastSaved, findCustomer } = useShop()
+  const { ledger, version, lastSaved, findCustomer, kept } = useShop()
   const customer = findCustomer(id)
   // `version` is a dependency on purpose: a save anywhere makes this list out of date.
   // oxlint-disable-next-line react-hooks/exhaustive-deps
   const load = useCallback(() => api.getEntries(id), [id, version])
-  const { data, error, reload } = useResource(load)
+  const { data, error, reload } = useResource(load, kept, id)
   const [adding, setAdding] = useState<EntryType | null>(null)
   const [reminding, setReminding] = useState(false)
   const [report, setReport] = useState(false)

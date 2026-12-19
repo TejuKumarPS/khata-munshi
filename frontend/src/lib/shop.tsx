@@ -12,9 +12,17 @@ export interface Resource<T> {
 export const errorKind = (cause: unknown): ApiErrorKind =>
   cause instanceof ApiError ? cause.kind : 'server'
 
-/** Loads on mount and whenever `load` changes. Keeps the old data on screen while reloading. */
-export function useResource<T>(load: () => Promise<T>): Resource<T> {
-  const [state, setState] = useState<{ data?: T; error?: ApiErrorKind; loading: boolean }>({ loading: true })
+/** The last answer to each question, so a screen opens with it and then checks for news. */
+type Kept = Map<unknown, unknown>
+
+/**
+ * Loads on mount and whenever `load` changes. Keeps the old data on screen while reloading.
+ * @param kept with a `name`, also remembers the data for the next time the screen opens
+ */
+export function useResource<T>(load: () => Promise<T>, kept?: Kept, name?: unknown): Resource<T> {
+  const [state, setState] = useState<{ data?: T; error?: ApiErrorKind; loading: boolean }>(() => ({
+    data: kept?.get(name) as T | undefined, loading: true,
+  }))
   const latest = useRef(0)
 
   const reload = useCallback(
@@ -23,12 +31,14 @@ export function useResource<T>(load: () => Promise<T>): Resource<T> {
       setState((s) => ({ ...s, loading: true, error: undefined }))
       try {
         const data = await how()
-        if (id === latest.current) setState({ data, loading: false })
+        if (id !== latest.current) return
+        kept?.set(name, data)
+        setState({ data, loading: false })
       } catch (cause) {
         if (id === latest.current) setState((s) => ({ ...s, loading: false, error: errorKind(cause) }))
       }
     },
-    [load],
+    [load, kept, name],
   )
 
   useEffect(() => {
@@ -54,6 +64,7 @@ interface ShopValue {
   noteSaved: (mark: SavedMark) => void
   resetShop: () => Promise<void>
   findCustomer: (id: string) => LedgerCustomer | undefined
+  kept: Kept
 }
 
 const ShopContext = createContext<ShopValue | null>(null)
@@ -62,7 +73,19 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   const ledger = useResource(api.getLedger)
   const [version, setVersion] = useState(0)
   const [lastSaved, setLastSaved] = useState<SavedMark>()
+  // Lives as long as the login, so the next account never sees this one's data.
+  const [kept] = useState<Kept>(() => new Map())
   const { reload, data } = ledger
+
+  // Fetch the other tabs' data early, so even the first visit to them has something to show.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      for (const get of [api.getReminders, api.getSummary]) {
+        get().then((early) => kept.has(get) || kept.set(get, early)).catch(() => {})
+      }
+    }, 800)
+    return () => clearTimeout(timer)
+  }, [kept])
 
   const noteSaved = useCallback(
     (mark: SavedMark) => {
@@ -75,10 +98,11 @@ export function ShopProvider({ children }: { children: ReactNode }) {
 
   const resetShop = useCallback(async () => {
     await api.resetDemo()
+    kept.clear()
     setLastSaved(undefined)
     setVersion((v) => v + 1)
     await reload()
-  }, [reload])
+  }, [reload, kept])
 
   const findCustomer = useCallback(
     (id: string) => data?.customers.find((c) => c.customer_id === id),
@@ -86,8 +110,8 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   )
 
   const value = useMemo(
-    () => ({ ledger, version, lastSaved, noteSaved, resetShop, findCustomer }),
-    [ledger, version, lastSaved, noteSaved, resetShop, findCustomer],
+    () => ({ ledger, version, lastSaved, noteSaved, resetShop, findCustomer, kept }),
+    [ledger, version, lastSaved, noteSaved, resetShop, findCustomer, kept],
   )
   return <ShopContext value={value}>{children}</ShopContext>
 }
@@ -105,11 +129,11 @@ const builtFor = new Map<unknown, number>()
  * since they were last built, ask for a rebuild instead of showing yesterday's figures.
  */
 export function useBuilt<T>(get: () => Promise<T>, rebuild: () => Promise<T>): Resource<T> {
-  const { version } = useShop()
+  const { version, kept } = useShop()
   const load = useCallback(async () => {
     const data = await (version === (builtFor.get(get) ?? 0) ? get() : rebuild())
     builtFor.set(get, version)
     return data
   }, [version, get, rebuild])
-  return useResource(load)
+  return useResource(load, kept, get)
 }
