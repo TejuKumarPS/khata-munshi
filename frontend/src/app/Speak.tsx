@@ -19,7 +19,7 @@ import { useShell } from './ShellContext'
 const NOBODY: LedgerCustomer[] = []
 const EXAMPLES = ['Ramesh took 200 on credit', 'Aslam paid back 500', 'How much does Vikram owe?']
 const THINKING: Phase['name'][] = ['transcribing', 'interpreting']
-const SHEETS: Phase['name'][] = ['confirming', 'choosing', 'confirming_new', 'answering', 'unclear', 'saving', 'saved', 'error']
+const SHEETS: Phase['name'][] = ['confirming', 'choosing', 'confirming_new', 'answering', 'saying', 'unclear', 'saving', 'saved', 'error']
 
 /** Rings that grow out of the mic with the sound of the voice. */
 function Rings() {
@@ -206,7 +206,7 @@ export function Speak() {
         <AnimatePresence mode="wait">
           {listening && (
             <motion.div key="listening" {...word}>
-              <strong>{phase.name === 'opening' ? 'Opening the mic…' : 'Listening…'}</strong>
+              <strong>{phase.ask ?? (phase.name === 'opening' ? 'Opening the mic…' : 'Listening…')}</strong>
               <span>{(phase.name === 'recording' && phase.partial) || 'Tap to stop'}</span>
             </motion.div>
           )}
@@ -264,7 +264,7 @@ export function Speak() {
       <Sheet
         open={sheet}
         quietTitle
-        title={phase.name === 'choosing' ? 'Which customer?' : phase.name === 'answering' ? 'Balance' : 'Check the entry'}
+        title={phase.name === 'choosing' ? 'Which customer?' : phase.name === 'answering' ? 'Balance' : phase.name === 'saying' ? 'Khata Munshi' : 'Check the entry'}
         onClose={() => {
           if (phase.name !== 'saving') cancel()
         }}

@@ -325,6 +325,29 @@ export function Result({ phase, flow, onType }: { phase: Phase; flow: VoiceFlow;
         </>
       )
     }
+    case 'saying': {
+      const { said } = phase
+      return (
+        <>
+          <Heard text={said.transcript} />
+          <p className="sheet-title">{said.text}</p>
+          {said.listen ? (
+            <div className="pair">
+              <button type="button" className="btn btn-plain" onClick={onType}>
+                Type instead
+              </button>
+              <button type="button" className="btn btn-main" onClick={flow.startMic}>
+                Answer
+              </button>
+            </div>
+          ) : (
+            <button type="button" className="btn btn-main wide" onClick={flow.cancel}>
+              Done
+            </button>
+          )}
+        </>
+      )
+    }
     case 'unclear':
       return (
         <>

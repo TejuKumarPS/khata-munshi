@@ -352,7 +352,7 @@ async function readTwo(
   const [left = '', right = ''] = halves
   if (halves.length !== 2 || readAmount(left) === null) return null
   const first = await readOne(left, customers, entriesOf)
-  if (first.status === 'unclear' || first.status === 'answer') return null
+  if (first.status === 'unclear' || first.status === 'answer' || first.status === 'say') return null
   const { action, amount, note } = first
   if ((action !== 'credit' && action !== 'payment') || amount === null) return null
 
@@ -409,7 +409,9 @@ export async function readSentence(
 export async function checked(
   r: InterpretResponse, transcript: string, own: () => Promise<InterpretResponse>,
 ): Promise<InterpretResponse> {
-  if (r.status === 'answer') return r
+  if (r.status === 'answer' || r.status === 'say') return r
+  // The assistant's amounts have already been checked, by the backend's copy of the same rules.
+  if (r.lang && r.status !== 'unclear') return r
   if (r.status === 'unclear') {
     const mine = await own()
     return mine.status === 'unclear' ? r : mine
@@ -446,11 +448,28 @@ const oneApart = (a: string, b: string): boolean => {
   return a.slice(i + 1) === b.slice(i + 1) || a.slice(i) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i)
 }
 
-/** The answer to "Which Ramesh?": a word from the description, or first, second, third. */
+const MORE = list('more most higher highest bigger zyada jyada bada ज़्यादा ज्यादा बड़ा')
+const LESS = list('less least lower lowest smaller kam chhota कम छोटा')
+
+/** "The one with 1200", "zyada wala". Null when balances were not mentioned. */
+function byBalance<T extends { balance?: number }>(candidates: T[], w: string[]): T[] | null {
+  const known = candidates.filter((c) => c.balance !== undefined)
+  if (known.length < 2) return null
+  const said = figures(w).map((f) => f.value).filter((n) => n > 9)
+  if (said.length) return known.filter((c) => said.includes(c.balance!))
+  const more = has(w, MORE)
+  if (more === has(w, LESS)) return null
+  const sorted = [...known].sort((a, b) => (more ? b.balance! - a.balance! : a.balance! - b.balance!))
+  return sorted[0]!.balance === sorted[1]!.balance ? [] : sorted.slice(0, 1)
+}
+
+/** The answer to "Which Ramesh?": a word from the description, what they owe, or first, second, third. */
 export function readChoice(
-  transcript: string, candidates: (CustomerRef & { description_hi?: string })[],
+  transcript: string, candidates: (CustomerRef & { description_hi?: string; balance?: number })[],
 ): ChooseResponse {
   const said = words(transcript)
+  const owing = byBalance(candidates, said)
+  if (owing) return owing.length === 1 ? { status: 'chosen', customer_id: owing[0]!.id } : { status: 'unclear' }
   const known = candidates.flatMap(about)
   const w = said.map((x) => (known.includes(x) ? x : known.find((k) => oneApart(sound(x), sound(k))) ?? x))
   const byWord = narrow(candidates, w)

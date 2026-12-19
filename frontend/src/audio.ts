@@ -1,4 +1,6 @@
 /** Recording and playback. Follows the reference code in the Person C roadmap. */
+import type { Lang } from './lib/lang'
+
 const TYPES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4']
 
 export type MicErrorKind = 'mic_denied' | 'mic_missing'
@@ -165,13 +167,18 @@ export async function playBase64(b64: string): Promise<void> {
  * The browser's own voice: Indian English first, then any English, then Hindi. Used in sample mode and when Polly cannot be reached, so the
  * readback step never blocks. Stays silent for a reading-time pause when no such voice exists.
  */
-export async function speakWithBrowser(text: string): Promise<void> {
+export async function speakWithBrowser(text: string, lang: Lang = 'en'): Promise<void> {
   stopPlayback()
   const readingTime = 900 + text.length * 45
   const synth = typeof speechSynthesis === 'undefined' ? undefined : speechSynthesis
   const voices = synth?.getVoices() ?? []
-  const speaks = (lang: string) => voices.find((v) => v.lang.replace('_', '-').startsWith(lang))
-  const voice = speaks('en-IN') ?? speaks('en') ?? speaks('hi')
+  const speaks = (code: string) => {
+    const fit = voices.filter((v) => v.lang.replace('_', '-').startsWith(code))
+    return fit.find((v) => /google/i.test(v.name)) ?? fit[0]
+  }
+  // An English voice cannot read Hindi letters, so then it is better to stay silent.
+  const voice = lang === 'hi' ? speaks('hi')
+    : (speaks('en-IN') ?? (lang === 'hinglish' ? speaks('hi') : undefined) ?? speaks('en') ?? speaks('hi'))
   await new Promise<void>((resolve) => {
     // Some browsers never fire `end`, so a timer always finishes the wait.
     const timer = setTimeout(resolve, voice ? readingTime * 2.5 : readingTime)

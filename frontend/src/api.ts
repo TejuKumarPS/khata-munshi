@@ -1,5 +1,6 @@
 /** All network calls. With VITE_USE_MOCK=true every call is answered by mock.ts instead. */
 import { AccountError, ACCOUNTS_ON, endSession, idToken, isDemo } from './account/session'
+import { voiceOf } from './lib/lang'
 import { checked, readSentence } from './lib/read'
 import type { Backend, InterpretResponse } from './lib/types'
 
@@ -100,23 +101,33 @@ const http: Backend = {
   whisper: async (clip, ext, hint) =>
     call('POST', '/voice/whisper', { audio: await base64(clip), ext, ...(hint ? { hint } : {}) }, WHISPER_MS),
   // The app's own rules step in when the AI fails, and check the amount it heard. Nothing is saved before the shopkeeper says yes.
-  async interpret(transcript, customerIds) {
-    const r = await call<InterpretResponse>('POST', '/voice/interpret', {
-      transcript, mode: 'entry', ...(customerIds?.length ? { customer_ids: customerIds } : {}),
-    })
-    try {
-      return await checked(r, transcript, async () => {
-        const { customers } = await http.getLedger()
-        return readSentence(transcript, customers, async (id) => (await http.getEntries(id)).entries)
-      })
-    } catch {
-      return r
+  async interpret(transcript, context) {
+    const own = async () => {
+      const customers = context?.customers.length ? context.customers : (await http.getLedger()).customers
+      return readSentence(transcript, customers, async (id) => (await http.getEntries(id)).entries)
     }
+    let r: InterpretResponse
+    try {
+      r = await call<InterpretResponse>('POST', '/voice/interpret', {
+        transcript, mode: 'entry',
+        ...(context?.customers.length ? {
+          customer_ids: context.customers.map((c) => c.customer_id),
+          customers: context.customers.map((c) => ({ id: c.customer_id, balance: c.balance })),
+          history: context.history, language: context.language,
+        } : {}),
+      })
+    } catch (cause) {
+      // The assistant is down. Plain sentences can still be read here.
+      const mine = cause instanceof ApiError && cause.kind === 'server' ? await own().catch(() => null) : null
+      if (!mine || mine.status === 'unclear') throw cause
+      return mine
+    }
+    return checked(r, transcript, own).catch(() => r)
   },
   interpretChoice: (transcript, candidates) =>
     call('POST', '/voice/interpret', { transcript, mode: 'choose', candidates }),
   interpretYesNo: (transcript) => call('POST', '/voice/interpret', { transcript, mode: 'yesno' }),
-  speak: (text, name) => call('POST', '/speak', { text, lang: 'en-IN', ...(name ? { name } : {}) }),
+  speak: (text, name, lang = 'en') => call('POST', '/speak', { text, lang: voiceOf(lang), ...(name ? { name } : {}) }),
   saveEntry: (body) => call('POST', '/entries', body),
   saveEntries: (body) => call('POST', '/entries', body),
   async createCustomer(body) {

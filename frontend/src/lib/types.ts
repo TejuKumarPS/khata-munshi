@@ -1,3 +1,5 @@
+import type { Lang } from './lang'
+
 /** Shapes from the "Shared contract" section of the master roadmap. Money is whole rupees. */
 
 export type EntryType = 'credit' | 'payment'
@@ -17,6 +19,8 @@ export interface TargetEntry {
 }
 
 export interface Candidate extends CustomerRef {
+  /** Only when it differs per person: "Ramesh paid everything" is another amount for each Ramesh. */
+  amount?: number
   confirm_text: string
   target_entry?: TargetEntry | null
   balance_after?: number | null
@@ -84,12 +88,45 @@ export interface UnclearResponse {
   transcript: string
 }
 
-export type InterpretResponse =
+/** A short question back, or the answer to a general question. Nothing to save. */
+export interface SayResponse {
+  status: 'say'
+  /** In English, for the screen. */
+  text: string
+  /** The shopkeeper is expected to answer. */
+  listen: boolean
+  transcript: string
+}
+
+/** What the assistant adds to any answer. Missing from the rules in `read.ts` and from an older backend. */
+interface Voiced {
+  /** The language to answer in. */
+  lang?: Lang
+  /** What to say aloud. Only there when it says the same as the card. */
+  reply?: string
+}
+
+export type InterpretResponse = Voiced & (
   | ReadyResponse
   | ChoiceResponse
   | NewCustomerResponse
   | AnswerResponse
+  | SayResponse
   | UnclearResponse
+)
+
+/** One earlier turn of this talk, so "and 50 more for milk" can be understood. */
+export interface Turn {
+  said: string
+  did: string
+}
+
+export interface Context {
+  customers: LedgerCustomer[]
+  history: Turn[]
+  /** What the speech recognition heard the sentence in. Empty when it was typed. */
+  language: string
+}
 
 export type ChooseResponse = { status: 'chosen'; customer_id: string } | { status: 'unclear' }
 export type YesNoResponse = { status: 'yes' | 'no' | 'unclear' }
@@ -193,12 +230,11 @@ export interface Backend {
   pollTranscript(job: string): Promise<string>
   /** @param hint words to expect in the answer to a question */
   whisper(clip: Blob, ext: string, hint?: string): Promise<{ transcript: string; language: string }>
-  /** @param customerIds the customers the app knows, so the backend can tell if its own list is old */
-  interpret(transcript: string, customerIds?: string[]): Promise<InterpretResponse>
-  interpretChoice(transcript: string, candidates: CustomerRef[]): Promise<ChooseResponse>
+  interpret(transcript: string, context?: Context): Promise<InterpretResponse>
+  interpretChoice(transcript: string, candidates: (CustomerRef & { balance?: number })[]): Promise<ChooseResponse>
   interpretYesNo(transcript: string): Promise<YesNoResponse>
   /** @param name whose name to pause after, if the sentence has one */
-  speak(text: string, name?: string): Promise<SpeakResponse>
+  speak(text: string, name?: string, lang?: Lang): Promise<SpeakResponse>
   saveEntry(body: SaveEntryBody): Promise<SaveEntryResponse>
   saveEntries(body: SaveEntriesBody): Promise<SaveEntryResponse>
   createCustomer(body: CreateCustomerBody): Promise<CreateCustomerResponse>

@@ -113,6 +113,11 @@ export function owes(customer: Person, balance: number): string {
   return settled(customer)
 }
 
+/** Paid more than was due. */
+export const advance = (customer: Person, due: number, extra: number) =>
+  due > 0 ? `${who(customer)} only owed ${due}. Keep the extra ${plain(extra)} as advance?`
+  : `${who(customer)} owes nothing. Keep ${plain(extra)} as advance?`
+
 export const unclear = 'Sorry, I missed that. Could you say it once more?'
 
 export const reminder = (name: string, balance: number, shop: string) =>
