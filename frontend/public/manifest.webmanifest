@@ -1,0 +1,10 @@
+{
+  "name": "Khata Munshi",
+  "short_name": "Khata",
+  "description": "A credit ledger you talk to",
+  "start_url": "/#/app/speak",
+  "display": "standalone",
+  "background_color": "#a3161f",
+  "theme_color": "#a3161f",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
