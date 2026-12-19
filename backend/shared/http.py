@@ -40,9 +40,19 @@ def get_header(event: Dict[str, Any], name: str) -> Optional[str]:
     return None
 
 
+def _http_method(event: Dict[str, Any]) -> str:
+    http_ctx = (event.get("requestContext") or {}).get("http") or {}
+    return (http_ctx.get("method") or event.get("httpMethod") or "GET").upper()
+
+
 def _normalized_path(event: Dict[str, Any]) -> str:
     raw = event.get("rawPath") or event.get("path") or "/"
     return raw.rstrip("/") if len(raw) > 1 else raw
+
+
+def is_options(event: Dict[str, Any]) -> bool:
+    """Return True if this is a CORS preflight OPTIONS request."""
+    return isinstance(event, dict) and _http_method(event) == "OPTIONS"
 
 
 def identity(event: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -74,8 +84,8 @@ def identity(event: Dict[str, Any]) -> Optional[Dict[str, Any]]:
 
 
 def authorized(event: Dict[str, Any]) -> bool:
-    """Allow open health checks; otherwise validate caller and bind db.set_shop(shop_id)."""
-    if _normalized_path(event) in OPEN_HEALTH_PATHS:
+    """Allow CORS preflight & open health checks; otherwise validate caller and bind shop_id."""
+    if is_options(event) or _normalized_path(event) in OPEN_HEALTH_PATHS:
         return True
     who = identity(event)
     if not who:
@@ -88,8 +98,7 @@ def authorized(event: Dict[str, Any]) -> bool:
 
 def parse(event: Dict[str, Any]) -> Tuple[str, str, Dict[str, str], Dict[str, Any]]:
     """Extract (method, path, query_params, json_body_dict). Raises ValueError on bad JSON."""
-    http_ctx = (event.get("requestContext") or {}).get("http") or {}
-    method = (http_ctx.get("method") or event.get("httpMethod") or "GET").upper()
+    method = _http_method(event)
     path = _normalized_path(event)
     query = event.get("queryStringParameters") or {}
 

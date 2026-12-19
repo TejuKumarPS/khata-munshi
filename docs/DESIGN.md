@@ -7,6 +7,7 @@ A red shop, glass on top of it, and paper inside. Speaking happens on red. Readi
 | Name | Value | Used for |
 | --- | --- | --- |
 | Brand red | `#A3161F` | Speak screen, hero, main buttons |
+| Logo red | `#C8102E` | The logo, icons and browser bar only |
 | Paper | `#FFFDF8` | Ledger, reminders, today, website sections |
 | Green | see `--got` | Money received, saved |
 | Due red | see `--due` | Money owed |

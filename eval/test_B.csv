@@ -1,0 +1,16 @@
+utterance,status,action,customer_ids,amount
+Sunita aunty ke naam do sau pachas udhaar likh lo,ready,credit,c003,250
+Vikram gym trainer ne 400 ka samaan udhaar liya,ready,credit,c008,400
+Arre bhai Mohan chacha ka dedh sau likh de,ready,credit,c004,150
+Ramesh bhaiya B-block ko teen sau ka rashan udhaar diya,ready,credit,c002,300
+Priya hostel wali ka 85 rupees udhaar daal do,ready,credit,c005,85
+Aslam rickshaw wale ne paanch sau wapas diye,ready,payment,c006,500
+Kamla sabzi wali ne 120 rupaye jama kiye,ready,payment,c009,120
+Imran electrician se do sau mil gaye,ready,payment,c010,200
+"Pooja teacher ki pehli entry galat thi, teen sau pachaas tha",ready,change_amount,c011,350
+Geeta ki last entry hata do,ready,cancel_last,c007,
+Deepak paas wali dukaan ka kitna baaki hai,answer,,c012,
+Ramesh dairy wale ka total hisaab batao,answer,,c001,
+Ramesh ne sau rupaye udhaar liye,needs_choice,credit,c001;c002,100
+Ramesh ka kitna baaki hai,needs_choice,,c001;c002,
+"Naya customer Rohit, 175 rupaye udhaar likh lo",needs_new_customer,credit,,175

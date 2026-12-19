@@ -11,9 +11,10 @@ export function Money({ value, className = '' }: { value: number; className?: st
 const asText = (n: number) => n.toLocaleString('en-IN')
 
 /** Counts up once when it comes into view, then counts on from there when the value changes. */
-export function CountUp({ value, format = asText }: { value: number; format?: (n: number) => string }) {
+/** Counts up to a number. `from` is where it starts when it first appears. */
+export function CountUp({ value, from = 0, format = asText }: { value: number; from?: number; format?: (n: number) => string }) {
   const el = useRef<HTMLSpanElement>(null)
-  const shown = useRef(0)
+  const shown = useRef(from)
   const inView = useInView(el, { once: true, amount: 0.6 })
   const still = useReducedMotion()
   useEffect(() => {
@@ -29,7 +30,7 @@ export function CountUp({ value, format = asText }: { value: number; format?: (n
     })
     return () => run.stop()
   }, [value, inView, still, format])
-  const first = useRef(format(0))
+  const first = useRef(format(from))
   return (
     <>
       <span ref={el} className="num" aria-hidden="true">

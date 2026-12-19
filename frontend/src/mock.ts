@@ -1,15 +1,12 @@
 /**
  * Sample backend. It follows the shared contract and the demo shop seed table, so the app
- * runs without AWS. The small sentence reader below exists only here: in production that
- * work belongs to the khata-voice Lambda.
+ * runs without AWS. Sentences are read by lib/read.ts.
  */
+import { readChoice, readSentence } from './lib/read'
 import type {
   Backend,
-  Candidate,
-  CustomerRef,
   Entry,
   EntryType,
-  InterpretResponse,
   LedgerCustomer,
   Summary,
 } from './lib/types'
@@ -46,43 +43,9 @@ interface StoredEntry extends Entry {
   customer_id: string
 }
 
-const NUMBER_WORDS: Record<string, number> = {
-  ek: 1, do: 2, teen: 3, char: 4, chaar: 4, paanch: 5, panch: 5, chhe: 6, che: 6, saat: 7,
-  aath: 8, nau: 9, das: 10, bees: 20, tees: 30, chalis: 40, pachaas: 50, pachas: 50, saath: 60,
-  sattar: 70, assi: 80, nabbe: 90, one: 1, two: 2, three: 3, five: 5, fifty: 50,
-  एक: 1, दो: 2, तीन: 3, चार: 4, पांच: 5, पाँच: 5, छह: 6, सात: 7, आठ: 8, नौ: 9, दस: 10,
-  बीस: 20, पचास: 50,
-}
-const SCALES: Record<string, number> = {
-  sau: 100, hundred: 100, सौ: 100, hazaar: 1000, hazar: 1000, thousand: 1000, हज़ार: 1000, हजार: 1000,
-}
-
+const has = (w: string[], ...any: string[]) => any.some((x) => w.includes(x))
 const words = (text: string) =>
-  text.toLowerCase().normalize('NFC').replace(/[₹,.?!।"'“”]/g, ' ').split(/\s+/).filter(Boolean)
-
-export function readAmount(text: string): number | null {
-  let total = 0
-  let current = 0
-  let seen = false
-  for (const w of words(text.replace(/(\d),(\d)/g, '$1$2'))) {
-    const unit = /^\d+$/.test(w) ? Number(w) : NUMBER_WORDS[w]
-    const scale = SCALES[w]
-    if (unit !== undefined) {
-      current += unit
-      seen = true
-    } else if (scale !== undefined) {
-      total += (current || 1) * scale
-      current = 0
-      seen = true
-    } else if (seen) {
-      break
-    }
-  }
-  const amount = total + current
-  return seen && amount >= 1 && amount <= 999_999 ? amount : null
-}
-
-const has = (list: string[], ...any: string[]) => any.some((w) => list.includes(w))
+  text.toLowerCase().normalize('NFC').replace(/[,.?!।]/g, ' ').split(/\s+/).filter(Boolean)
 
 /** Sentences the sample mic "hears", in the order of the demo script. */
 const SCRIPT = [
@@ -96,9 +59,6 @@ const SCRIPT = [
 
 const rupees = (n: number) => n.toLocaleString('en-IN')
 const signed = (type: EntryType, amount: number) => (type === 'credit' ? amount : -amount)
-const toRef = (p: Person): CustomerRef => ({ id: p.id, name: p.name, description: p.description })
-const shortHi = (p: Person) => p.description_hi.split(',')[0] ?? ''
-const spoken = (p: Person) => (shortHi(p) ? `${p.name_hi}, ${shortHi(p)}` : p.name_hi)
 
 export interface MockOptions {
   /** Multiplies every fake network delay. Tests use 0. */
@@ -112,7 +72,6 @@ export function createMockBackend({ pace = 1, now = Date.now }: MockOptions = {}
   let serial = 0
   let line = 0
   let nextHeard: string | null = null
-  let lastTouched: string | null = null
 
   const newId = () => `e${String(++serial).padStart(4, '0')}`
 
@@ -128,7 +87,6 @@ export function createMockBackend({ pace = 1, now = Date.now }: MockOptions = {}
     )
     line = 0
     nextHeard = null
-    lastTouched = null
   }
   seed()
 
@@ -197,105 +155,6 @@ export function createMockBackend({ pace = 1, now = Date.now }: MockOptions = {}
     }
   }
 
-  const findPeople = (w: string[]) => {
-    const named = people.filter((p) => w.includes(p.name.toLowerCase()) || w.includes(p.name_hi))
-    if (named.length < 2) return named
-    const narrowed = named.filter((p) =>
-      words(`${p.description} ${p.description_hi}`).some(
-        (d) => d.length > 3 && d !== 'wala' && d !== 'वाला' && w.includes(d),
-      ),
-    )
-    return narrowed.length ? narrowed : named
-  }
-
-  const interpret = (transcript: string): InterpretResponse => {
-    const w = words(transcript)
-    const unclear: InterpretResponse = {
-      status: 'unclear', readback_text: 'समझ नहीं आया, फिर से बोलिए।', transcript,
-    }
-    const amount = readAmount(transcript)
-    const action =
-      has(w, 'kitna', 'kitne', 'कितना', 'कितने', 'balance', 'owe', 'owes') ? 'query_balance'
-      : has(w, 'hata', 'hatao', 'cancel', 'हटा', 'हटाओ', 'delete') ? 'cancel_last'
-      : has(w, 'galat', 'गलत', 'ग़लत', 'wrong', 'badlo') ? 'change_amount'
-      : has(w, 'wapas', 'vapas', 'jama', 'diye', 'chukaye', 'वापस', 'जमा', 'दिए', 'paid') ? 'payment'
-      : has(w, 'udhaar', 'udhar', 'liya', 'उधार', 'लिया', 'ली', 'credit', 'took') ? 'credit'
-      : null
-    if (!action) return unclear
-    if (action !== 'query_balance' && action !== 'cancel_last' && amount === null) return unclear
-
-    const matches = findPeople(w)
-    if (!matches.length && (action === 'change_amount' || action === 'cancel_last')) {
-      const last = people.find((p) => p.id === lastTouched)
-      if (last) matches.push(last)
-    }
-
-    const isNew = action === 'credit' || action === 'payment'
-    const comma = transcript.indexOf(',')
-    const note = comma > 0 && isNew ? transcript.slice(comma + 1).trim() : ''
-
-    if (!matches.length) {
-      const at = w.findIndex((x) => x === 'customer' || x === 'ग्राहक')
-      const raw = at >= 0 ? w[at + 1] : w[0]
-      const notAName = !raw || /^\d/.test(raw) || raw in NUMBER_WORDS || raw in SCALES
-      if (!isNew || notAName || amount === null) return unclear
-      const name = raw.charAt(0).toUpperCase() + raw.slice(1)
-      return {
-        status: 'needs_new_customer', action, new_customer_name: name, amount, note, transcript,
-        readback_text: `नया ग्राहक ${name}। ${amount} रुपये ${action === 'credit' ? 'उधार' : 'वापस'} लिख दूँ?`,
-      }
-    }
-
-    const describe = (p: Person): Candidate | null => {
-      const base = { ...toRef(p), target_entry: null, balance_after: null }
-      const value = amount ?? 0
-      if (action === 'query_balance') {
-        return { ...base, confirm_text: `${spoken(p)} का कुल बकाया ${rupees(balanceOf(p.id))} रुपये है।` }
-      }
-      if (action === 'credit' || action === 'payment') {
-        return {
-          ...base, balance_after: balanceOf(p.id) + signed(action, value),
-          confirm_text: `${spoken(p)}। ${rupees(value)} रुपये ${action === 'credit' ? 'उधार' : 'वापस'}। सही है?`,
-        }
-      }
-      const last = latestOf(p.id)
-      if (!last) return null
-      const without = balanceOf(p.id) - signed(last.type, last.amount)
-      const cancel = action === 'cancel_last'
-      return {
-        ...base,
-        target_entry: { entry_id: last.entry_id, type: last.type, amount: last.amount, ts: last.ts },
-        balance_after: cancel ? without : without + signed(last.type, value),
-        confirm_text: cancel
-          ? `${spoken(p)} की आख़िरी एंट्री, ${last.amount} रुपये, हटा दूँ?`
-          : `${spoken(p)} की आख़िरी एंट्री ${last.amount} से ${value} रुपये करूँ?`,
-      }
-    }
-
-    const candidates = matches.map(describe).filter((c) => c !== null)
-    const [only] = candidates
-    const [first] = matches
-    if (!only || !first) return unclear
-    if (candidates.length > 1) {
-      return {
-        status: 'needs_choice', action, amount, note, candidates, transcript,
-        question_text: `कौन सा ${first.name_hi}? ${matches.map(shortHi).join(' या ')}?`,
-      }
-    }
-    const customer = { id: only.id, name: only.name, description: only.description }
-    if (action === 'query_balance') {
-      return {
-        status: 'answer', customer, balance: balanceOf(only.id),
-        readback_text: only.confirm_text, transcript,
-      }
-    }
-    return {
-      status: 'ready', action, customer, amount, note, transcript,
-      target_entry: only.target_entry ?? null, balance_after: only.balance_after ?? null,
-      readback_text: only.confirm_text,
-    }
-  }
-
   return {
     async getUploadUrl(ext) {
       await delay(120)
@@ -315,7 +174,7 @@ export function createMockBackend({ pace = 1, now = Date.now }: MockOptions = {}
     },
     async interpret(transcript) {
       await delay(650)
-      const r = interpret(transcript)
+      const r = await readSentence(transcript, ledger().customers, async (id) => entriesOf(id))
       nextHeard =
         r.status === 'needs_choice' ? 'dairy wala'
         : r.status === 'ready' || r.status === 'needs_new_customer' ? 'haan sahi hai'
@@ -324,12 +183,9 @@ export function createMockBackend({ pace = 1, now = Date.now }: MockOptions = {}
     },
     async interpretChoice(transcript, candidates) {
       await delay(400)
-      const w = words(transcript)
-      const hits = candidates.filter((c) => words(c.description).some((d) => d !== 'wala' && w.includes(d)))
-      const [one] = hits
-      if (hits.length !== 1 || !one) return { status: 'unclear' }
-      nextHeard = 'haan sahi hai'
-      return { status: 'chosen', customer_id: one.id }
+      const r = readChoice(transcript, candidates)
+      if (r.status === 'chosen') nextHeard = 'haan sahi hai'
+      return r
     },
     async interpretYesNo(transcript) {
       await delay(300)
@@ -360,7 +216,6 @@ export function createMockBackend({ pace = 1, now = Date.now }: MockOptions = {}
           : target.entry_id
       }
       nextHeard = null
-      lastTouched = person.id
       return { ok: true, entry_id, balance: balanceOf(person.id) }
     },
     async createCustomer({ name, name_hi, description }) {

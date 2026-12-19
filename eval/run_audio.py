@@ -58,7 +58,7 @@ def line_of(name):
 clips = sorted(
     f
     for f in os.listdir(os.path.join(HERE, "audio"))
-    if f.endswith((".m4a", ".mp3", ".wav", ".webm", ".mp4"))
+    if f.endswith((".m4a", ".mp3", ".wav", ".webm", ".mp4", ".ogg"))
 )
 ok = 0
 for f in clips:

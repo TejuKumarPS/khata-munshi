@@ -64,11 +64,11 @@ function ReadAloud({ summary }: { summary: Summary }) {
 }
 
 export function Today() {
-  const { ledger } = useShop()
+  const { ledger, kept } = useShop()
   const { data, error, loading, reload } = useBuilt(api.getSummary, api.refreshSummary)
   const people = ledger.data?.customers
   const load = useCallback(() => linesFor(people ?? []), [people])
-  const day = useResource(load)
+  const day = useResource(load, kept, 'today')
   const [settings, setSettings] = useState(false)
 
   const top = [...(people ?? [])].filter((c) => c.balance > 0).sort((a, b) => b.balance - a.balance).slice(0, 3)
@@ -97,19 +97,19 @@ export function Today() {
           <div>
             <dt>Collected</dt>
             <dd className="got">
-              <CountUp value={data?.total_paid ?? 0} format={rupees} />
+              <CountUp value={data?.total_paid ?? 0} from={data?.total_paid} format={rupees} />
             </dd>
           </div>
           <div>
             <dt>Given</dt>
             <dd className="due">
-              <CountUp value={data?.total_credit ?? 0} format={rupees} />
+              <CountUp value={data?.total_credit ?? 0} from={data?.total_credit} format={rupees} />
             </dd>
           </div>
           <div>
             <dt>New customers</dt>
             <dd>
-              <CountUp value={day.data?.newcomers ?? 0} />
+              <CountUp value={day.data?.newcomers ?? 0} from={day.data?.newcomers} />
             </dd>
           </div>
         </dl>

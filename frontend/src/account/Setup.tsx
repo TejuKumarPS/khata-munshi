@@ -1,5 +1,7 @@
+import { useReducedMotion } from 'motion/react'
 import { useState, type FormEvent } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router'
+import { LEAVE_MS, pause } from '../lib/motion'
 import { Frame } from './Frame'
 import { AccountError, createShop, gate } from './session'
 
@@ -14,6 +16,10 @@ export function Setup() {
   const { state } = useLocation() as { state: { shop?: string } | null }
   const [busy, setBusy] = useState(false)
   const [wrong, setWrong] = useState('')
+  const [shop, setShop] = useState(state?.shop ?? '')
+  const [fails, setFails] = useState(0)
+  const [leaving, setLeaving] = useState(false)
+  const still = useReducedMotion()
   const to = gate()
   if (to !== '/setup' && !busy) return <Navigate to={to ?? '/app/speak'} replace />
 
@@ -24,18 +30,21 @@ export function Setup() {
     setWrong('')
     try {
       await createShop(String(data.get('shop')).trim(), data.get('start') === 'sample')
+      setLeaving(true)
+      if (!still) await pause(LEAVE_MS)
       void go('/app/speak', { replace: true })
     } catch (cause) {
       setWrong(cause instanceof AccountError ? cause.message : 'Something went wrong. Try again.')
+      setFails((n) => n + 1)
       setBusy(false)
     }
   }
   return (
-    <Frame title="Set up your shop">
+    <Frame title="Set up your shop" visitor={{ who: 'pinky', says: 'Almost open!' }} sign={shop} fails={fails} leaving={leaving}>
       <form className="stack" onSubmit={(e) => void submit(e)}>
         <div className="field">
           <label htmlFor="shop">Shop name</label>
-          <input id="shop" name="shop" required pattern=".*\S.*" maxLength={60} autoComplete="organization" defaultValue={state?.shop} />
+          <input id="shop" name="shop" required pattern=".*\S.*" maxLength={60} autoComplete="organization" value={shop} onChange={(e) => setShop(e.target.value)} />
         </div>
         <fieldset className="choices">
           <legend>How do you want to start?</legend>

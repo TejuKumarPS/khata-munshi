@@ -1,6 +1,7 @@
 /** All network calls. With VITE_USE_MOCK=true every call is answered by mock.ts instead. */
-import { AccountError, ACCOUNTS_ON, endSession, idToken } from './account/session'
-import type { Backend } from './lib/types'
+import { AccountError, ACCOUNTS_ON, endSession, idToken, isDemo } from './account/session'
+import { readChoice, readSentence } from './lib/read'
+import type { Backend, ChooseResponse, InterpretResponse } from './lib/types'
 
 const BASE = (import.meta.env.VITE_API_BASE ?? '').replace(/\/$/, '')
 const KEY = import.meta.env.VITE_DEMO_KEY ?? ''
@@ -30,9 +31,9 @@ async function request(url: string, init: RequestInit): Promise<Response> {
   }
 }
 
-/** The login token, once real login is on. Before that, and during the switch, the demo key goes along too. */
+/** The login token of a real account. Until every route accepts it, the demo key goes along too. */
 async function token(): Promise<string | null> {
-  if (!ACCOUNTS_ON) return null
+  if (!ACCOUNTS_ON || isDemo()) return null
   try {
     return await idToken()
   } catch (cause) {
@@ -88,9 +89,23 @@ const http: Backend = {
     }
     throw new ApiError('timeout', 'transcription timed out')
   },
-  interpret: (transcript) => call('POST', '/voice/interpret', { transcript, mode: 'entry' }),
-  interpretChoice: (transcript, candidates) =>
-    call('POST', '/voice/interpret', { transcript, mode: 'choose', candidates }),
+  // The API answers "unclear" both for an unclear sentence and when its AI model fails,
+  // so the app then tries its own rules. Nothing is saved before the shopkeeper says yes.
+  async interpret(transcript) {
+    const r = await call<InterpretResponse>('POST', '/voice/interpret', { transcript, mode: 'entry' })
+    if (r.status !== 'unclear') return r
+    try {
+      const { customers } = await http.getLedger()
+      const own = await readSentence(transcript, customers, async (id) => (await http.getEntries(id)).entries)
+      return own.status === 'unclear' ? r : own
+    } catch {
+      return r
+    }
+  },
+  async interpretChoice(transcript, candidates) {
+    const r = await call<ChooseResponse>('POST', '/voice/interpret', { transcript, mode: 'choose', candidates })
+    return r.status === 'unclear' ? readChoice(transcript, candidates) : r
+  },
   interpretYesNo: (transcript) => call('POST', '/voice/interpret', { transcript, mode: 'yesno' }),
   speak: (text) => call('POST', '/speak', { text, lang: 'hi-IN' }),
   saveEntry: (body) => call('POST', '/entries', body),

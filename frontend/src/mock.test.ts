@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Backend, InterpretResponse } from './lib/types'
-import { createMockBackend, readAmount } from './mock'
+import { readAmount } from './lib/read'
+import { createMockBackend } from './mock'
 
 const fresh = () => createMockBackend({ pace: 0 })
 

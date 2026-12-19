@@ -1,5 +1,5 @@
 import { Link } from 'react-router'
-import { Logo } from './Nav'
+import { Logo } from '../ui/Logo'
 
 export function Footer() {
   return (

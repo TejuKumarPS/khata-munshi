@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Khata Munshi">
+  <!-- For 16 to 48 pixels: only the open book and the voice wave. Edges sit on even numbers, so they stay sharp at 16. -->
+  <rect width="32" height="32" rx="7" fill="#C8102E"/>
+  <g fill="none" stroke="#fff" stroke-linejoin="round">
+    <path stroke-width="3" d="M3.5 5.5H11q4 0 5 3 1-3 5-3h7.5v19H21q-4 0-5 3-1-3-5-3H3.5Z"/>
+    <path stroke-width="2" stroke-linecap="butt" d="M9 12v6M13 10v10M17 12v6M21 14v2"/>
+  </g>
+</svg>

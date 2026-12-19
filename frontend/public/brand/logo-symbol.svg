@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="50 194 924 658" role="img" aria-label="Khata Munshi">
+  <!-- The book: cover and page edges, with the two pages cut out. The spine opens where the middle line crosses it. -->
+  <path fill="#C8102E" fill-rule="evenodd" d="M146 194h224c60 0 110 21 142 63 32-42 82-63 142-63h224a42 42 0 0 1 42 42v26h9a45 45 0 0 1 45 45v470a45 45 0 0 1-45 45H586c-6 18-22 30-42 30h-64c-20 0-36-12-42-30H95a45 45 0 0 1-45-45V307a45 45 0 0 1 45-45h9v-26a42 42 0 0 1 42-42ZM146 237v479h224c50 0 92 14 121 46V549l42 7v206c29-32 71-46 121-46h224V237H654c-55 0-95 19-121 53v187l-42-10V290c-26-34-66-53-121-53Z"/>
+  <!-- Written lines. The middle one crosses the spine and turns into the voice wave. -->
+  <g fill="none" stroke="#C8102E" stroke-width="40" stroke-linecap="round">
+    <path d="M214 381h156q30 1 57 7"/>
+    <path d="M214 480h156c70 0 115 37 175 37 30 0 43-22 43-60"/>
+    <path d="M214 579h156c55 0 95 16 133 38"/>
+    <path d="M647 415v140M707 357v256M766 415v140M826 457v57"/>
+  </g>
+</svg>

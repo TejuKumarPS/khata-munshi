@@ -92,6 +92,8 @@ def interpret(data):
 
 
 def lambda_handler(event, context):
+    if http.is_options(event):
+        return http.resp({}, 200)
     if not http.authorized(event):
         return http.err("unauthorized", 401)
     try:

@@ -1,11 +1,12 @@
 import { BellSimpleIcon, BookOpenTextIcon, CalendarBlankIcon, CheckCircleIcon, MicrophoneIcon } from '@phosphor-icons/react'
-import { AnimatePresence, motion } from 'motion/react'
+import { AnimatePresence, motion, useIsPresent } from 'motion/react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link, Navigate, useLocation, useNavigation, useOutlet } from 'react-router'
 import { useAccount } from '../account/session'
 import { ease, spring } from '../lib/motion'
 import { useWide } from '../lib/wide'
 import { ShopProvider } from '../lib/shop'
+import { Logo } from '../ui/Logo'
 import { ShellContext, type Toast } from './ShellContext'
 import '../styles/app.css'
 
@@ -22,19 +23,45 @@ const place = (path: string) => {
   return i === 1 && path !== '/app/ledger' ? 1.5 : i
 }
 
-const slide = {
-  enter: (d: number) => ({ opacity: 0, x: d * 28 }),
-  here: { opacity: 1, x: 0, transition: { duration: 0.22, ease } },
-  leave: (d: number) => ({ opacity: 0, x: d * -20, transition: { duration: 0.1 } }),
+/**
+ * The new page fades in over the old one, which stays in place until it is covered.
+ * Opacity only: a transform here would drag the page's fixed buttons along with it.
+ */
+const swap = {
+  enter: { opacity: 0 },
+  here: { opacity: 1, transition: { duration: 0.24, ease } },
+  // On a laptop the pages are see-through, so the old one has to fade at the same time.
+  leave: (wide: boolean) => ({ opacity: 0, transition: wide ? { duration: 0.14 } : { duration: 0.1, delay: 0.4 } }),
+}
+
+const PINNED = ['position', 'top', 'left', 'width', 'minHeight', 'margin', 'pointerEvents'] as const
+
+/** Freezes a leaving page exactly where it is, so scrolling the new page to the top does not move it. */
+function pin(page: HTMLElement) {
+  if (page.style.position === 'fixed') return
+  const { top, left, width } = page.getBoundingClientRect()
+  Object.assign(page.style, {
+    position: 'fixed', top: `${top}px`, left: `${left}px`, width: `${width}px`,
+    minHeight: `calc(100dvh + ${-top}px)`, margin: '0', pointerEvents: 'none',
+  })
 }
 
 function Page({ dir, children }: { dir: number; children: ReactNode }) {
-  // Braces matter: in new Chrome versions scrollTo returns a promise, which is not a valid cleanup.
+  const box = useRef<HTMLDivElement>(null)
+  const present = useIsPresent()
   useLayoutEffect(() => {
+    const me = box.current
+    if (!me || !present) return
+    // Going straight back to a page that was still leaving brings the same one back.
+    for (const name of PINNED) me.style[name] = ''
+    for (const page of me.parentElement?.children ?? []) if (page !== me && page instanceof HTMLElement) pin(page)
     window.scrollTo(0, 0)
-  }, [])
+  }, [present])
   return (
-    <motion.div className="page" custom={dir} variants={slide} initial="enter" animate="here" exit="leave">
+    <motion.div
+      ref={box} className="page" variants={swap} initial="enter" animate="here" exit="leave"
+      inert={!present} style={{ '--from': `${dir * 22}px` } as CSSProperties}
+    >
       {children}
     </motion.div>
   )
@@ -54,10 +81,7 @@ function Tabs({ path: here, hidden }: { path: string; hidden: boolean }) {
       animate={hidden ? { opacity: 0, y: 20, scale: 0.96 } : { opacity: 1, y: 0, scale: 1 }}
       transition={{ duration: 0.25, ease }}
     >
-      <Link to="/" className="side-logo on-red">
-        <img src="favicon.svg" width="36" height="36" alt="" />
-        Khata Munshi
-      </Link>
+      <Logo className="side-logo on-red" />
       <ul className={`tabs glass ${onRed ? 'on-red' : 'light'}`} style={{ '--at': at } as CSSProperties}>
         {/* Moved by CSS, so it stays smooth while the next screen is being drawn. */}
         <li className="tab-pill" aria-hidden="true" />
@@ -170,7 +194,7 @@ export function Shell() {
         </a>
         <div className="app">
           <main id="main" tabIndex={-1}>
-            <AnimatePresence mode="wait" initial={false} custom={route.dir}>
+            <AnimatePresence initial={false} custom={wide}>
               <Page key={wide && pathname.startsWith('/app/ledger') ? 'ledger' : pathname} dir={route.dir}>
                 {outlet}
               </Page>
