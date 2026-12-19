@@ -10,21 +10,31 @@ from typing import Any, Dict, List
 from xml.sax.saxutils import escape
 
 import boto3
+from botocore.config import Config
+from botocore.exceptions import BotoCoreError, ClientError
 
 import reminders
 import summary
 from shared import db, http, seed_data
 
 REGION = os.environ.get("AWS_REGION") or os.environ.get("AWS_DEFAULT_REGION") or "ap-south-1"
-_polly = None
+# Kajal's most natural voice ("generative") is not offered in Mumbai, so it is asked for in Frankfurt.
+# Set this to nothing to use only the neural voice.
+GENERATIVE_REGION = os.environ.get("POLLY_GENERATIVE_REGION", "eu-central-1")
+GENERATIVE_REST_S = 300
+
+_polly = {}
+_generative_off = {}
 
 
-def get_polly():
-    """Return a cached boto3 Polly client."""
-    global _polly
-    if _polly is None:
-        _polly = boto3.client("polly", region_name=REGION)
-    return _polly
+def get_polly(region: str = REGION):
+    """Return a cached boto3 Polly client. Short waits: the shopkeeper is listening."""
+    if region not in _polly:
+        _polly[region] = boto3.client(
+            "polly", region_name=region,
+            config=Config(connect_timeout=2, read_timeout=4, retries={"max_attempts": 1}),
+        )
+    return _polly[region]
 
 
 def to_ssml(text: str, name: str = "") -> str:
@@ -39,22 +49,36 @@ def to_ssml(text: str, name: str = "") -> str:
     return f'<speak><prosody rate="95%">{said}</prosody></speak>'
 
 
-def speak(text: str, lang: str = "en-IN", name: str = "") -> Dict[str, str]:
-    """Synthesize speech with Amazon Polly Kajal neural voice."""
-    cleaned = (text or "").strip()
-    if not cleaned or len(cleaned) > 500:
-        raise ValueError("text must be 1 to 500 characters")
-    voice_lang = (lang or "en-IN").strip()
-    resp = get_polly().synthesize_speech(
-        Text=to_ssml(cleaned, name),
-        TextType="ssml",
-        OutputFormat="mp3",
-        VoiceId="Kajal",
-        Engine="neural",
-        LanguageCode=voice_lang,
+def _voice(region: str, engine: str, ssml: str, lang: str) -> Dict[str, str]:
+    resp = get_polly(region).synthesize_speech(
+        Text=ssml, TextType="ssml", OutputFormat="mp3", VoiceId="Kajal", Engine=engine, LanguageCode=lang,
     )
     audio_b64 = base64.b64encode(resp["AudioStream"].read()).decode("ascii")
     return {"audio_base64": audio_b64, "content_type": "audio/mpeg"}
+
+
+def speak(text: str, lang: str = "en-IN", name: str = "") -> Dict[str, str]:
+    """Kajal's generative voice, or her neural one when that is not available for this language."""
+    cleaned = (text or "").strip()
+    if not cleaned or len(cleaned) > 500:
+        raise ValueError("text must be 1 to 500 characters")
+    lang = (lang or "en-IN").strip()
+    if lang not in ("en-IN", "hi-IN"):
+        raise ValueError("lang must be en-IN or hi-IN")
+    ssml = to_ssml(cleaned, name)
+    started = time.time()
+    if GENERATIVE_REGION and time.time() >= _generative_off.get(lang, 0):
+        try:
+            audio = _voice(GENERATIVE_REGION, "generative", ssml, lang)
+            print(json.dumps({"at": "speak", "engine": "generative", "lang": lang, "ms": round((time.time() - started) * 1000)}))
+            return audio
+        except (BotoCoreError, ClientError) as e:
+            # Leave it alone for a while, so that every reply does not wait for it first.
+            _generative_off[lang] = time.time() + GENERATIVE_REST_S
+            print(f"generative voice ({lang}) error:", repr(e)[:200])
+    audio = _voice(REGION, "neural", ssml, lang)
+    print(json.dumps({"at": "speak", "engine": "neural", "lang": lang, "ms": round((time.time() - started) * 1000)}))
+    return audio
 
 
 def _run_scheduled_task(task: str) -> Dict[str, Any]:

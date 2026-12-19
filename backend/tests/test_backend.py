@@ -5,6 +5,7 @@ Runs without AWS or any key:
 """
 
 import base64
+import importlib.util
 import io
 import json
 import os
@@ -17,6 +18,7 @@ from moto import mock_aws
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, ".."), os.path.join(HERE, "..", "voice")]
+sys.path.append(os.path.join(HERE, "..", "data"))
 os.environ.update(
     AWS_ACCESS_KEY_ID="test", AWS_SECRET_ACCESS_KEY="test", AWS_DEFAULT_REGION="ap-south-1",
     BUCKET="test", DEMO_KEY="test-key", MODEL_ID="", BEDROCK_MODEL_ID="",
@@ -416,3 +418,43 @@ def test_an_older_entry_can_be_cancelled(shop):
     assert same_as_entries("c003") == 310
     with pytest.raises(ValueError):
         db.save_entry({"action": "cancel_last", "customer_id": "c003", "entry_id": first["entry_id"]})
+
+
+# ---------------------------------------------------------------- the voice
+
+@pytest.fixture
+def polly(monkeypatch):
+    """Records every call to Polly. `refuse` holds (engine, lang) pairs that it says no to."""
+    from botocore.exceptions import ClientError
+    spec = importlib.util.spec_from_file_location("data_lambda", os.path.join(HERE, "..", "data", "lambda_function.py"))
+    data = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(data)
+    calls, refuse = [], set()
+
+    class Polly:
+        def __init__(self, region):
+            self.region = region
+
+        def synthesize_speech(self, **kw):
+            calls.append((self.region, kw["Engine"], kw["LanguageCode"]))
+            if (kw["Engine"], kw["LanguageCode"]) in refuse:
+                raise ClientError({"Error": {"Code": "ValidationException", "Message": "no"}}, "SynthesizeSpeech")
+            return {"AudioStream": io.BytesIO(b"mp3")}
+
+    monkeypatch.setattr(data, "get_polly", Polly)
+    return data, calls, refuse
+
+
+def test_the_generative_voice_comes_first(polly):
+    data, calls, refuse = polly
+    refuse.add(("generative", "en-IN"))
+    data.speak("नमस्ते", "hi-IN")
+    data.speak("Hello", "en-IN")
+    data.speak("Hello again", "en-IN")
+    assert calls == [
+        ("eu-central-1", "generative", "hi-IN"),
+        ("eu-central-1", "generative", "en-IN"), ("ap-south-1", "neural", "en-IN"),
+        ("ap-south-1", "neural", "en-IN"),  # not asked again for a while
+    ]
+    with pytest.raises(ValueError):
+        data.speak("Hello", "fr-FR")
