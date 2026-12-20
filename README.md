@@ -89,7 +89,7 @@ Everything runs in Mumbai (`ap-south-1`), except Polly's most natural voice, whi
 | **Amazon Cognito** | Sign-up, email codes, login and password reset |
 | **Amazon Transcribe** | Listens when Whisper is busy: live from the browser, or from a recorded clip |
 | **Amazon S3** | Holds clips for Transcribe. The bucket is private and deletes them after one day |
-| **Amazon Polly** | The assistant's voice, Kajal. Generative voice first, neural when that is not available |
+| **Amazon Polly** | The assistant's voice, Kajal. Neural voice for Hindi. Generative voice for English, or neural when that is not available |
 | **Amazon EventBridge Scheduler** | Prepares reminders at 9 am and the day's summary at 9 pm, India time |
 | **Amazon CloudWatch and SNS** | Logs, a dashboard, and an email when a Lambda fails |
 | **Amazon Bedrock** | Supported, and off by default. Setting `MODEL_ID` on `khata-voice` lets a Bedrock model step in |

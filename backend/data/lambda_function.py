@@ -21,6 +21,8 @@ REGION = os.environ.get("AWS_REGION") or os.environ.get("AWS_DEFAULT_REGION") or
 # Kajal's most natural voice ("generative") is not offered in Mumbai, so it is asked for in Frankfurt.
 # Set this to nothing to use only the neural voice.
 GENERATIVE_REGION = os.environ.get("POLLY_GENERATIVE_REGION", "eu-central-1")
+# Only in English: her generative Hindi sounds wrong, and AWS lists her generative voice for en-IN.
+GENERATIVE_LANGS = ("en-IN",)
 GENERATIVE_REST_S = 300
 
 _polly = {}
@@ -65,15 +67,17 @@ def _log_voice(engine: str, region: str, lang: str, started: float, why: str = "
 
 
 def speak(text: str, lang: str = "en-IN", name: str = "") -> Dict[str, str]:
-    """Kajal's generative voice, or her neural one when that is not available for this language."""
+    """Kajal's generative voice for English. Her neural one for Hindi, or when the other is not available."""
     cleaned = (text or "").strip()
     if not cleaned or len(cleaned) > 500:
         raise ValueError("text must be 1 to 500 characters")
     lang = (lang or "en-IN").strip()
     if lang not in ("en-IN", "hi-IN"):
         raise ValueError("lang must be en-IN or hi-IN")
-    started, why = time.time(), "switched off"
-    if GENERATIVE_REGION and time.time() >= _generative_off.get(lang, 0):
+    started = time.time()
+    wanted = GENERATIVE_REGION and lang in GENERATIVE_LANGS
+    why = "switched off" if lang in GENERATIVE_LANGS else "neural for Hindi"
+    if wanted and time.time() >= _generative_off.get(lang, 0):
         try:
             # Plain text: this voice finds its own pace and pauses, and sounds flatter when told how.
             audio = _voice(GENERATIVE_REGION, "generative", cleaned, lang)
@@ -83,7 +87,7 @@ def speak(text: str, lang: str = "en-IN", name: str = "") -> Dict[str, str]:
             # Leave it alone for a while, so that every reply does not wait for it first.
             _generative_off[lang] = time.time() + GENERATIVE_REST_S
             why = _generative_why[lang] = repr(e)[:200]
-    elif GENERATIVE_REGION:
+    elif wanted:
         why = f"resting after: {_generative_why.get(lang, '')}"
     audio = _voice(REGION, "neural", to_ssml(cleaned, name), lang)
     _log_voice("neural", REGION, lang, started, why)

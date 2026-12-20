@@ -581,14 +581,14 @@ def polly(monkeypatch):
     return data, calls, refuse
 
 
-def test_the_generative_voice_comes_first(polly):
+def test_hindi_is_neural_and_english_is_generative_first(polly):
     data, calls, refuse = polly
     refuse.add(("generative", "en-IN"))
     data.speak("नमस्ते", "hi-IN")
     data.speak("Hello", "en-IN")
     data.speak("Hello again", "en-IN")
     assert calls == [
-        ("eu-central-1", "generative", "hi-IN"),
+        ("ap-south-1", "neural", "hi-IN"),
         ("eu-central-1", "generative", "en-IN"), ("ap-south-1", "neural", "en-IN"),
         ("ap-south-1", "neural", "en-IN"),  # not asked again for a while
     ]
