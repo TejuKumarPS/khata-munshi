@@ -13,15 +13,15 @@ interface Flake {
   alpha: number
 }
 
-const AREA_PER_FLAKE = 24_000
-const MOST = 60
+const AREA_PER_FLAKE = 7_500
+const MOST = 170
 const between = (low: number, high: number) => low + Math.random() * (high - low)
 
 const flake = (w: number, h: number): Flake => {
   const near = Math.random()
   return {
-    x: Math.random() * w, y: Math.random() * h, size: 3 + near * 6, fall: 12 + near * 22,
-    sway: between(6, 18), phase: between(0, 6.28), alpha: 0.35 + near * 0.5,
+    x: Math.random() * w, y: Math.random() * h, size: 3 + near * 9, fall: 14 + near * 30,
+    sway: between(6, 18), phase: between(0, 6.28), alpha: 0.45 + near * 0.5,
   }
 }
 
@@ -56,6 +56,9 @@ function Falling({ className }: { className: string }) {
     let seen = false
 
     const draw = (ms: number) => {
+      frame = requestAnimationFrame(draw)
+      // Slow snow looks the same at 30 pictures a second, and leaves the phone free for the page.
+      if (ms - last < 30) return
       // A long gap means the page was away. The snow carries on instead of jumping.
       const step = Math.min(0.05, (ms - last) / 1000)
       last = ms
@@ -66,7 +69,6 @@ function Falling({ className }: { className: string }) {
         g.globalAlpha = f.alpha
         g.drawImage(stamp, f.x + Math.sin(ms / 2400 + f.phase) * f.sway, f.y, f.size, f.size)
       }
-      frame = requestAnimationFrame(draw)
     }
     const run = () => {
       cancelAnimationFrame(frame)
@@ -75,13 +77,12 @@ function Falling({ className }: { className: string }) {
       frame = requestAnimationFrame(draw)
     }
     const size = new ResizeObserver(() => {
-      const dpr = Math.min(2, window.devicePixelRatio || 1)
       const before = { w, h }
       w = canvas.clientWidth
       h = canvas.clientHeight
-      canvas.width = Math.round(w * dpr)
-      canvas.height = Math.round(h * dpr)
-      g.setTransform(dpr, 0, 0, dpr, 0, 0)
+      // The flakes are soft dots, so they do not need the sharper pixels of a phone.
+      canvas.width = w
+      canvas.height = h
       const many = Math.min(MOST, Math.ceil((w * h) / AREA_PER_FLAKE))
       for (const f of flakes) {
         f.x *= w / (before.w || w)
