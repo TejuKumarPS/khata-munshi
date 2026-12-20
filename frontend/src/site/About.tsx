@@ -1,44 +1,9 @@
-import { motion } from 'motion/react'
+import '../styles/app.css'
 import { Link } from 'react-router'
 import { Picture } from '../ui/Picture'
 import { Snow } from '../ui/Snow'
 import { Rise } from './Rise'
-
-/** Everyone in the shop, left to right. The shopkeeper stands in front. */
-const FAMILY = [
-  { name: 'pinky', w: 819 },
-  { name: 'ramesh', w: 806 },
-  { name: 'sharma-speaking', w: 872 },
-  { name: 'meena', w: 792 },
-  { name: 'dadaji', w: 854 },
-]
-
-const PROBLEM = [
-  {
-    art: 'ramesh', w: 806, tint: 'pink', title: 'It is not written down',
-    text: 'A regular takes milk and says “likh lena”. Three people are waiting. By closing time the amount is forgotten.',
-    alt: 'A customer handing over some money, with a milk can beside him',
-  },
-  {
-    art: 'dadaji', w: 854, tint: 'teal', title: 'It is hard to find',
-    text: 'Two customers are called Suresh. A page tears. Adding up one account means turning many pages.',
-    alt: 'An old shopkeeper holding a stuffed red ledger as pages fall out',
-  },
-  {
-    art: 'sharma-speaking', w: 872, tint: 'amber', title: 'It is awkward to ask',
-    text: 'The customer is also a neighbour. Without a clear account, the shopkeeper stays quiet, and the money stays out.',
-    alt: 'Sharma ji speaking to his phone',
-  },
-]
-
-const WINTER = [
-  ['Cold, full hands', 'You are weighing gajar and gur. Nobody wants to put it all down to hold a pen.'],
-  ['A crowded counter', 'Weddings, Christmas, New Year, Lohri and Sankranti fall between November and January.'],
-  ['More udhaar', 'Bigger orders, more of them on credit, and more entries missed.'],
-] as const
-
-/** People waiting at the counter. */
-const CROWD = FAMILY.filter((f) => ['pinky', 'ramesh', 'dadaji'].includes(f.name))
+import { Tale } from './Tale'
 
 const BUILT = [
   ['You speak', 'In Hindi, English or both, even two customers in one sentence. It asks when something is missing.'],
@@ -64,7 +29,7 @@ const AWS = [
 
 const CREDITS = [
   ['Characters and shop pictures', 'Made by us with Google Gemini.'],
-  ['Fonts', 'Plus Jakarta Sans, Instrument Serif and Yatra One, under the SIL Open Font License.'],
+  ['Fonts', 'Plus Jakarta Sans, Instrument Serif, Yatra One and Kalam, under the SIL Open Font License.'],
   ['Icons', 'Phosphor Icons, under the MIT licence. The AWS icons in the diagram belong to Amazon Web Services.'],
   ['Our code', 'Open source, under the MIT licence.'],
 ] as const
@@ -72,74 +37,7 @@ const CREDITS = [
 export function About() {
   return (
     <>
-      <section className="family on-red lines">
-        <Snow />
-        <div className="family-text">
-          <h1>Meet your AI munshi</h1>
-          <p>Khata Munshi is for every day in a kirana shop, and it helps most in winter and the festive season.</p>
-        </div>
-        <div className="family-scene" aria-hidden="true">
-          <Picture className="family-town" name="skyline" alt="" width={1600} height={429} sizes="100vw" eager />
-          <ul>
-            {FAMILY.map((f, i) => (
-              <motion.li
-                key={f.name} initial={{ y: '100%' }} animate={{ y: 0 }}
-                transition={{ type: 'spring', stiffness: 110, damping: 16, delay: 0.15 + Math.abs(i - 2) * 0.12 }}
-              >
-                <Picture name={f.name} alt="" width={f.w} height={1200} sizes="(min-width: 800px) 28vw, 50vw" eager />
-              </motion.li>
-            ))}
-          </ul>
-        </div>
-      </section>
-
-      <section id="problem" className="tale slide">
-        <Rise>
-          <h2>The problem</h2>
-          <p className="lead">Small shops sell on trust. The udhaar is kept in a paper book, and paper is slow.</p>
-        </Rise>
-        <ol>
-          {PROBLEM.map((s, i) => (
-            <li key={s.art}>
-              <Rise i={i} className={`tale-card ${s.tint}`}>
-                <div className="tale-text">
-                  <h3>{s.title}</h3>
-                  <p>{s.text}</p>
-                </div>
-                <div className="tale-art">
-                  <Picture name={s.art} alt={s.alt} width={s.w} height={1200} sizes="(min-width: 800px) 30vw, 70vw" />
-                </div>
-              </Rise>
-            </li>
-          ))}
-        </ol>
-      </section>
-
-      <section id="winter" className="cold on-red lines">
-        <Snow />
-        <div className="cold-in">
-          <div>
-            <Rise>
-              <h2>Why winter makes it worse</h2>
-            </Rise>
-            <ul>
-              {WINTER.map(([title, text], i) => (
-                <li key={title}>
-                  <Rise i={i + 1}>
-                    <h3>{title}</h3>
-                    <p>{text}</p>
-                  </Rise>
-                </li>
-              ))}
-            </ul>
-          </div>
-          <Rise className="cold-art" i={1}>
-            {CROWD.map((c) => (
-              <Picture key={c.name} name={c.name} alt="" width={c.w} height={1200} sizes="(min-width: 800px) 26vw, 45vw" />
-            ))}
-          </Rise>
-        </div>
-      </section>
+      <Tale />
 
       <section id="built" className="beliefs slide">
         <Rise className="beliefs-art">

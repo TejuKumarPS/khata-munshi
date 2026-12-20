@@ -16,7 +16,7 @@ No yellow in the interface; it appears only inside the illustrations. Tokens are
 
 ## Type
 
-Plus Jakarta Sans for everything. Instrument Serif italic for one word in the landing headline, and Yatra One for the name on the shop sign, nowhere else. All three are served from the app. Numbers use tabular figures and Indian grouping (₹1,20,000).
+Plus Jakarta Sans for everything. Instrument Serif italic for one word in the landing headline, Yatra One for the name on the shop sign, and Kalam for the handwriting in the story notebook, nowhere else. All four are served from the app. Numbers use tabular figures and Indian grouping (₹1,20,000).
 
 ## Layout
 
@@ -45,6 +45,7 @@ Light snow falls on the red backgrounds only, never over the khata. It is off wi
 
 ## Motion
 
+- The About page opens with a story (`site/Tale.tsx`). One shop stays on the screen and the scroll moves the evening along. Left and right arrow keys go one line at a time. With reduced motion it is plain text.
 - Only transform and opacity move. Values are in `lib/motion.ts`.
 - The hero loads like a pop-up book, shifts in depth with the cursor, and separates in layers on scroll.
 - The section after it stays in place while scrolling plays one entry from speech to saved.

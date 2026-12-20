@@ -218,7 +218,7 @@ Our code is under the [MIT licence](LICENSE): anyone may use it if they keep our
 | What | From | Licence |
 | --- | --- | --- |
 | Character and shop pictures | Made by us with Google Gemini | |
-| Fonts: Plus Jakarta Sans, Instrument Serif, Yatra One | Fontsource | SIL Open Font License 1.1 |
+| Fonts: Plus Jakarta Sans, Instrument Serif, Yatra One, Kalam | Fontsource | SIL Open Font License 1.1 |
 | Icons | Phosphor Icons | MIT |
 | Service icons in the architecture diagram | AWS Architecture Icons | Belong to Amazon Web Services |
 | React, React Router, Motion, Lenis and other packages | npm, listed in `frontend/package.json` | Their own open-source licences |
