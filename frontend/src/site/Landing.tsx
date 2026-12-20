@@ -14,9 +14,9 @@ import { START } from './start'
 import { Story } from './Story'
 
 const OWING = [
-  { name: 'Ramesh', about: 'bhaiya, B-block', balance: 1200 },
-  { name: 'Vikram', about: 'gym trainer', balance: 950 },
-  { name: 'Aslam', about: 'rickshaw wala', balance: 640 },
+  { name: 'Gurpreet', about: 'dhaba', balance: 4480 },
+  { name: 'Rohan', about: 'PG boys', balance: 2385 },
+  { name: 'Lakshmi', about: 'flat 302', balance: 1720 },
 ]
 
 function Day() {
@@ -30,7 +30,7 @@ function Day() {
         <p className="day-total">
           Total to collect
           <strong>
-            <CountUp value={4515} format={rupees} />
+            <CountUp value={19990} format={rupees} />
           </strong>
         </p>
         <dl className="day-nums">
@@ -146,9 +146,9 @@ export function Landing() {
       <div className="over">
         {rest && (
           <>
+            <Features />
             <Story />
             <Assistant />
-            <Features />
             <Day />
             <Counter />
             <Faq />

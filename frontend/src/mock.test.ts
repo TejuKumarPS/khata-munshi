@@ -34,6 +34,7 @@ describe('sample shop', () => {
       expect(late.map((c) => c.name)).toEqual(['Harish', 'Iqbal', 'Manju', 'Shanta'])
       expect(Math.min(...late.map((c) => c.days_since_last_entry))).toBeGreaterThanOrEqual(21)
       expect(Math.min(...customers.map((c) => c.days_since_last_entry))).toBe(0)
+      if (when.includes('T12')) expect(customers.find((c) => c.name === 'Gurpreet')?.days_since_last_entry).toBe(1)
       for (const c of customers) {
         const { entries } = await api.getEntries(c.customer_id)
         expect(entries.every((e) => Date.parse(e.ts) <= Date.parse(when))).toBe(true)

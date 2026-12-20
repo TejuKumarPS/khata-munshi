@@ -88,9 +88,12 @@ export function Hero() {
       <motion.div className="spotlight" aria-hidden="true" style={{ x: glowX, y: glowY }} />
       <motion.div className="hero-text" style={{ opacity: fade, y: textY }}>
         <h1>
-          The AI assistant that keeps your <em>khata.</em>
+          Your udhaar book, kept by <em>voice.</em>
         </h1>
-        <p>Talk to it in Hindi or English. It writes down who took what, and who paid.</p>
+        <p>
+          Every day at the counter, and most of all in the winter rush, when hands are cold, the shop is full and
+          everyone says likh lena.
+        </p>
         <div className="hero-do">
           <Link to={START} className="btn btn-white">
             Start free

@@ -5,11 +5,11 @@ import { Picture } from '../ui/Picture'
 
 /** Real sentences, what the assistant answers with the sample shop, and who is talking. */
 const TALKS = [
-  { who: 'sharma-speaking', w: 872, said: 'Kiran ne 100 liya aur 50 diye', reply: 'Kiran ne 100 rupaye liye, aur 50 diye. Save kar doon?', why: 'Two entries from one sentence, in the language you spoke.' },
-  { who: 'meena', w: 792, said: 'Who owes me the most?', reply: 'Ramesh from B-block, with 1200 rupees.', why: 'It knows every balance in your khata.' },
-  { who: 'pinky', w: 819, said: 'Sunita took some rice', reply: 'How much did Sunita take?', why: 'It asks only for the part you left out.' },
-  { who: 'ramesh', w: 806, said: 'Ramesh dairy wale gave 1000', reply: 'Ramesh owed 950 and gave 1000. Did you give 50 back?', why: 'It notices when the money does not add up.' },
-  { who: 'dadaji', w: 854, said: 'Cancel what I just said', reply: 'Remove Ramesh’s last entry of 950 rupees?', why: 'It remembers what you were talking about.' },
+  { who: 'sharma-speaking', w: 872, said: 'Kavita ne 120 liye aur Rafiq ne 200 diye', reply: 'Kavita ne 120 rupaye liye, aur Rafiq ne 200 diye. Save kar doon?', why: 'Two entries from one sentence, in the language you spoke.' },
+  { who: 'meena', w: 792, said: 'Who owes me the most?', reply: 'Gurpreet from the dhaba, with 4,480 rupees.', why: 'It knows every balance in your khata.' },
+  { who: 'pinky', w: 819, said: 'Lakshmi ne gajar li', reply: 'Lakshmi ne kitne ki gajar li?', why: 'It asks only for the part you left out.' },
+  { who: 'ramesh', w: 806, said: 'Iqbal gave 1000', reply: 'Iqbal owed 780 and gave 1000. Did you give 220 back?', why: 'It notices when the money does not add up.' },
+  { who: 'dadaji', w: 854, said: 'Cancel what I just said', reply: 'Remove Iqbal’s last entry of 780 rupees?', why: 'It remembers what you were talking about.' },
 ]
 
 /** `way` is 1 when scrolling down and -1 when scrolling up, so a talk leaves the way the page moves. */

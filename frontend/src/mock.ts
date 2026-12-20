@@ -45,9 +45,11 @@ const at = (now: number, daysAgo: number, minutes: number) =>
 
 /** One customer's entries with real times in shop hours. The same rules as backend/shared/seed_data.py. */
 function entriesWithTimes(person: SeedPerson, now: number) {
+  // Never later in the day than it is now, because days are counted in blocks of 24 hours.
+  const openFor = Math.min(780, Math.max(30, Math.floor(((now + IST) % DAY) / MINUTE) - 480))
   const rows = person.entries.map(([daysAgo, type, amount, note], i) => {
     const nth = Number(person.id.slice(1)) * 5 + i
-    return { ts: daysAgo === 0 ? now - (5 + nth) * MINUTE : at(now, daysAgo, 480 + ((nth * 97) % 780)), type, amount, note }
+    return { ts: daysAgo === 0 ? now - (5 + nth) * MINUTE : at(now, daysAgo, 480 + ((nth * 97) % openFor)), type, amount, note }
   })
   if (person.clears_on_first) {
     for (let daysAgo = HISTORY_DAYS; daysAgo >= 0; daysAgo--) {

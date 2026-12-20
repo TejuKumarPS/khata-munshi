@@ -5,9 +5,9 @@ import { Snow } from '../ui/Snow'
 import { Rise } from './Rise'
 
 const CARDS = [
-  { name: 'pinky', w: 819, title: 'Speak to record', text: 'Say the name and the amount. Type it when the shop is too loud.' },
-  { name: 'dadaji', w: 854, title: 'Know who owes you', text: 'Every balance in one list, with overdue names at the top.' },
-  { name: 'ramesh', w: 806, title: 'Send reminders', text: 'A polite WhatsApp message, written for you and sent by you.' },
+  { name: 'pinky', w: 819, title: 'Every day', text: 'Milk, bread, atta, dal. Say who took what while your hands pack the bag.' },
+  { name: 'ramesh', w: 806, title: 'The winter and festive rush', text: 'Weddings, Christmas, New Year, Lohri, Sankranti. More people, more udhaar, and no free hand to write.' },
+  { name: 'dadaji', w: 854, title: 'Collecting dues politely', text: 'See who owes you, and since when. The WhatsApp message is written for you, and you send it.' },
 ]
 
 /** Follows the scroll both ways: the card rises in, its picture climbs up after it, and it shrinks away at the top. */
@@ -58,7 +58,7 @@ export function Features() {
     <section id="product" className="features on-red lines">
       <Snow />
       <Rise>
-        <h2>Three jobs, off your hands</h2>
+        <h2>For every day in a kirana shop</h2>
       </Rise>
       <ul>
         {CARDS.map((c) => (

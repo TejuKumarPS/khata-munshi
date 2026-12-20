@@ -25,7 +25,7 @@ export function Site() {
   }, [still])
 
   useEffect(() => {
-    document.title = pathname === '/' ? 'Khata Munshi: the AI assistant that keeps your khata' : `${pathname.slice(1, 2).toUpperCase()}${pathname.slice(2)} | Khata Munshi`
+    document.title = pathname === '/' ? 'Khata Munshi: your udhaar book, kept by voice' : `${pathname.slice(1, 2).toUpperCase()}${pathname.slice(2)} | Khata Munshi`
     // One frame later, so the page has its full height.
     const frame = requestAnimationFrame(() => {
       const id = new URLSearchParams(search).get('s')

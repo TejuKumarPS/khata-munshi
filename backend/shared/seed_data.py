@@ -19,11 +19,16 @@ HISTORY_DAYS = 60
 
 
 def _when(now: datetime, days_ago: int, nth: int) -> datetime:
-    """A time of that day when the shop is open. Today's entries were made in the last hour or so."""
+    """A time of that day when the shop is open. Today's entries were made in the last hour or so.
+
+    Never later in the day than it is now, because the app counts days in blocks of 24 hours.
+    """
     if days_ago == 0:
         return now - timedelta(minutes=5 + nth)
-    day = (now.astimezone(db.IST) - timedelta(days=days_ago)).replace(hour=8, minute=0, second=0, microsecond=0)
-    return (day + timedelta(minutes=nth * 97 % 780)).astimezone(timezone.utc)
+    local = now.astimezone(db.IST)
+    open_for = min(780, max(30, (local.hour - 8) * 60 + local.minute))
+    day = (local - timedelta(days=days_ago)).replace(hour=8, minute=0, second=0, microsecond=0)
+    return (day + timedelta(minutes=nth * 97 % open_for)).astimezone(timezone.utc)
 
 
 def entries_of(customer: Dict[str, Any], now: datetime) -> List[Tuple[datetime, str, int, str]]:

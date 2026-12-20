@@ -6,12 +6,12 @@ import { Scarf } from '../ui/Scarf'
 import { Wave } from '../ui/Wave'
 import { STORE } from './start'
 
-const SPOKEN = 'Ramesh, 200 rupees, udhaar'
+const SPOKEN = 'Rafiq, 200 rupees, udhaar'
 
 const STEPS = [
-  { from: -0.5, to: 0.42, title: 'Talk the way you talk', text: 'English, Hindi, or both in one sentence.' },
-  { from: 0.42, to: 0.72, title: 'Check what it heard', text: 'Name, amount and new balance, read back to you.' },
-  { from: 0.72, to: 1.1, title: 'Say yes', text: 'Only then does it go in the khata.' },
+  { from: -0.5, to: 0.42, title: 'Speak', text: 'Say the name and the amount, in Hindi, English or both.' },
+  { from: 0.42, to: 0.72, title: 'Hear it read back', text: 'It says the name and the amount, and shows the new balance.' },
+  { from: 0.72, to: 1.1, title: 'Say haan', text: 'Only then does it go in the khata.' },
 ]
 
 function Step({ p, step }: { p: MotionValue<number>; step: (typeof STEPS)[number] }) {
@@ -51,14 +51,14 @@ export function Story() {
           <Wave mode="speaking" />
         </motion.div>
         <div className="story-text">
-          <h2>Speak it, it’s saved</h2>
+          <h2>How it works</h2>
           <ol>
             {STEPS.map((s) => (
               <Step key={s.title} p={p} step={s} />
             ))}
           </ol>
         </div>
-        <div className="phone" role="img" aria-label="Khata Munshi hears “Ramesh, 200 rupees, udhaar” and asks to confirm that you gave Ramesh ₹200">
+        <div className="phone" role="img" aria-label="Khata Munshi hears “Rafiq, 200 rupees, udhaar” and asks to confirm that you gave Rafiq ₹200">
           <div className="phone-screen on-red" aria-hidden="true">
             <strong>{STORE}</strong>
             <motion.div className="phone-orb" style={{ scale: orb }}>
@@ -80,10 +80,10 @@ export function Story() {
             <motion.div className="phone-card" style={{ y: cardY }}>
               <motion.div style={{ opacity: card }}>
                 <div className="entry-card">
-                  <Avatar name="Ramesh" about="bhaiya, B-block" size={40} />
+                  <Avatar name="Rafiq" about="chai stall wala" size={40} />
                   <p>
-                    <strong>Ramesh</strong>
-                    <span>bhaiya, B-block</span>
+                    <strong>Rafiq</strong>
+                    <span>chai stall wala</span>
                   </p>
                 </div>
                 <p className="big due">
@@ -92,7 +92,7 @@ export function Story() {
                 <dl className="facts">
                   <div>
                     <dt>Will owe after this</dt>
-                    <dd className="num">₹1,400</dd>
+                    <dd className="num">₹1,290</dd>
                   </div>
                 </dl>
                 <div className="pair">

@@ -1,6 +1,6 @@
 # Khata Munshi
 
-**An AI assistant that keeps the udhaar (credit) book of a kirana shop. You run it by talking.**
+**Your udhaar (credit) book, kept by voice. For every day in a kirana shop, and most of all in the winter and festive rush.**
 
 Live app: **https://khata-munshi.amplify.app**
 
@@ -10,18 +10,20 @@ Built by Vinayak, Tejukumar and Tejaswi (Team Winter Stack) for WeMakeDevs Winte
 
 ## The problem
 
-Small shops in India sell on trust. A regular takes milk today and pays next week, and the shopkeeper writes it in a paper khata. At a busy counter entries get missed, two customers share the name Ramesh, and asking for old dues is awkward.
+Small shops in India sell on trust. A regular takes milk today, says "likh lena" and pays next week, and the shopkeeper writes it in a paper khata. Entries get missed, two customers share the name Suresh, and asking for old dues is awkward.
+
+This happens all year, and it is worst from November to January. Hands are cold and full, the counter is crowded, and weddings, Christmas, New Year, Lohri and Sankranti bring bigger orders. More is sold on udhaar, and more of it is never written down.
 
 ## What it does
 
-The shopkeeper says "Ramesh ne do sau ka udhaar liya". Khata Munshi writes down the words, asks which Ramesh, reads the entry back, and saves it only after a yes.
+The shopkeeper says "Suresh ne do sau ka udhaar liya". Khata Munshi asks which Suresh, reads the entry back, and saves it only after a "haan".
 
 | Say this | What happens |
 | --- | --- |
-| "Kiran ne 100 liya aur 50 diye" | Two entries from one sentence, saved together after one yes |
+| "Kavita ne 120 liye aur Rafiq ne 200 diye" | Two entries from one sentence, saved together after one yes |
 | "Who owes me the most?" | Answers from the shop's real balances |
-| "Sunita took some rice" | Asks only for the missing amount |
-| "Ramesh dairy wale gave 1000" (he owes 950) | Asks if you gave 50 back |
+| "Lakshmi ne gajar li" | Asks only for the missing amount |
+| "Iqbal gave 1000" (the balance is 780) | Asks if you gave 220 back |
 | "Cancel what I just said" | Finds the last entry and asks before removing it |
 
 It understands Hindi, English and a mix of both, and replies in the language you used. It also makes WhatsApp reminders for old dues and reads the day's totals aloud.
@@ -49,14 +51,14 @@ sequenceDiagram
     participant D as khata-data
     participant DB as DynamoDB
 
-    S->>App: "Aslam ne paanch sau diye"
+    S->>App: "Rafiq ne paanch sau diye"
     App->>V: The sound clip
     V->>AI: Whisper: what was said?
     AI-->>App: The words
     App->>V: The words and the last few turns
     V->>DB: Read customers and balances
     V->>AI: What does it mean?
-    AI-->>V: A proposal: Aslam, payment, 500
+    AI-->>V: A proposal: Rafiq, payment, 500
     V->>V: Check the name, amount and balance in code
     V-->>App: A card to confirm
     App->>D: Speak it
@@ -116,7 +118,7 @@ The instructions changed after some of these runs, and not every set was run aga
 
 ## Try it
 
-**Online:** open https://khata-munshi.amplify.app, register with your email, and choose the sample customers. The assistant needs a real account. Allow the microphone when asked.
+**Online:** open https://khata-munshi.amplify.app, register with your email, and choose **Load sample customers**: 18 made-up people with 8 weeks of entries, always up to today. The assistant needs a real account. Allow the microphone when asked.
 
 **On your computer,** with a sample shop and no AWS account or keys. You need [Node.js](https://nodejs.org) 22.12 or newer.
 
@@ -176,7 +178,8 @@ frontend/src
   account/      login, shop setup and the session
   lib/          types, wording, sentence rules, formats
   api.ts        every call to the backend
-  mock.ts       the sample shop, same interface as the API
+  mock.ts       sample mode, same interface as the API
+  sample-shop.json  the sample customers, the same file as backend/shared/sample_shop.json
 backend
   voice/        khata-voice: agent.py (the AI), guard.py (the checks), stt.py (listening)
   data/         khata-data: ledger, reminders, summary, speech
@@ -197,7 +200,7 @@ React 19, TypeScript, Vite and Motion in the app. Python 3.12 and boto3 in the b
 3. Entries are never deleted. A correction marks the old one `voided` and keeps it visible.
 4. Money is whole rupees, never decimals.
 5. If a route, field or `status` must change, update `types.ts`, `api.ts`, `mock.ts` and `docs/API.md` together.
-6. Use fake names only, with no phone numbers.
+6. Use made-up names and numbers only. The sample phone numbers are not real customers, so do not send the messages.
 7. Never commit keys or `.env`. This repo is public.
 
 Run `git pull` before every `git push`, and start each commit message with `[A]`, `[B]` or `[C]`.
