@@ -28,7 +28,7 @@ The shopkeeper says "Suresh ne do sau ka udhaar liya". Khata Munshi asks which S
 
 It understands Hindi, English and a mix of both, and replies in the language you used. It also makes WhatsApp reminders for old dues and reads the day's totals aloud.
 
-![Checking an entry, the ledger, reminders and the day's totals](docs/images/app.jpg)
+![The mic, checking two entries from one sentence, the ledger and the reminders](docs/images/app.jpg)
 
 ## Architecture
 
