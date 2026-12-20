@@ -287,8 +287,8 @@ export function Customer() {
             )}
             {groups.map(([day, list]) => (
               <section key={day}>
-                <h2 className="group">{dayLabel(list[0]?.ts ?? day)}</h2>
-                <ul>
+                <h2 className="group entry-day">{dayLabel(list[0]?.ts ?? day)}</h2>
+                <ul className="entries">
                   {list.map((e) => (
                     <EntryRow key={e.entry_id} e={e} isNew={e.entry_id === lastSaved?.entryId} />
                   ))}

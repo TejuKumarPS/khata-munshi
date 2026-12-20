@@ -12,6 +12,11 @@
   --got: #117d49;
   --due: var(--brand-red);
   --line: rgba(0, 0, 0, 0.08);
+  /* Lines between entries, where rows must be easy to tell apart. */
+  --line-firm: rgba(70, 35, 25, 0.2);
+  --raised: 0 1px 2px rgba(70, 20, 15, 0.1), 0 6px 16px rgba(70, 20, 15, 0.1);
+  --due-tint: rgba(163, 22, 31, 0.045);
+  --got-tint: rgba(17, 125, 73, 0.06);
   --on-red-2: rgba(255, 255, 255, 0.82);
 
   --r-card: 12px;
