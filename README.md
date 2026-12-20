@@ -92,7 +92,7 @@ Everything runs in Mumbai (`ap-south-1`), except Polly's most natural voice, whi
 | **Amazon Polly** | The assistant's voice, Kajal. Neural voice for Hindi. Generative voice for English, or neural when that is not available |
 | **Amazon EventBridge Scheduler** | Prepares reminders at 9 am and the day's summary at 9 pm, India time |
 | **Amazon CloudWatch and SNS** | Logs, a dashboard, and an email when a Lambda fails |
-| **Amazon Bedrock** | Supported, and off by default. Setting `MODEL_ID` on `khata-voice` lets a Bedrock model step in |
+| **Amazon Bedrock** | We planned to use it for understanding sentences, but our new AWS account was not given model access in time. The code for it is in place and off by default, so Groq and Gemini do this job for now. Setting `MODEL_ID` on `khata-voice` turns it on |
 
 **Outside AWS:** Groq runs Whisper large v3, which hears the words, and GPT-OSS 120b, which understands them. Google Gemini takes over when Groq is busy. If no AI answers, simple sentences are still read by fixed rules in the app.
 
