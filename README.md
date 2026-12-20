@@ -201,3 +201,15 @@ React 19, TypeScript, Vite and Motion in the app. Python 3.12 and boto3 in the b
 7. Never commit keys or `.env`. This repo is public.
 
 Run `git pull` before every `git push`, and start each commit message with `[A]`, `[B]` or `[C]`.
+
+## Licence and credits
+
+Our code is under the [MIT licence](LICENSE): anyone may use it if they keep our names on it.
+
+| What | From | Licence |
+| --- | --- | --- |
+| Character and shop pictures | Made by us with Google Gemini | |
+| Fonts: Plus Jakarta Sans, Instrument Serif, Yatra One | Fontsource | SIL Open Font License 1.1 |
+| Icons | Phosphor Icons | MIT |
+| Service icons in the architecture diagram | AWS Architecture Icons | Belong to Amazon Web Services |
+| React, React Router, Motion, Lenis and other packages | npm, listed in `frontend/package.json` | Their own open-source licences |
