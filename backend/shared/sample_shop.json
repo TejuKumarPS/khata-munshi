@@ -1,0 +1,181 @@
+[
+  {"id": "c001", "name": "Gurpreet", "name_hi": "गुरप्रीत", "description": "dhaba", "description_hi": "ढाबे वाले", "phone": "+919000000101", "entries": [
+      [55, "credit", 1650, "atta 25 kilo, chawal"],
+      [51, "payment", 1000, "cash"],
+      [47, "credit", 1480, "tel 5 litre, dal"],
+      [42, "credit", 760, "doodh, dahi"],
+      [40, "payment", 2000, "UPI"],
+      [35, "credit", 1820, "atta, chawal, cheeni"],
+      [30, "payment", 1500, "UPI"],
+      [26, "credit", 2150, "atta 25 kilo, ghee"],
+      [21, "credit", 1260, "gajar 15 kilo, halwe ke liye"],
+      [17, "payment", 2500, "UPI"],
+      [13, "credit", 2840, "shaadi ka order, besan aur ghee"],
+      [8, "credit", 1540, "chai patti, cheeni, doodh"],
+      [5, "payment", 3000, "cash"],
+      [1, "credit", 980, "gajar, gur, moongphali"]
+  ]},
+  {"id": "c002", "name": "Rohan", "name_hi": "रोहन", "description": "PG boys", "description_hi": "पीजी वाले लड़के", "phone": "+919000000102", "entries": [
+      [54, "credit", 340, "Maggi, bread, eggs"],
+      [50, "credit", 285, "cold drinks, chips"],
+      [46, "payment", 500, "UPI"],
+      [41, "credit", 420, "milk, eggs, bread"],
+      [36, "credit", 260, "Maggi, biscuits"],
+      [33, "payment", 400, "UPI"],
+      [28, "credit", 480, "coffee, Maggi"],
+      [23, "credit", 560, "eggs 4 dozen, butter"],
+      [18, "credit", 390, "coffee, Bournvita"],
+      [14, "payment", 1200, "UPI, sabne milke diya"],
+      [9, "credit", 720, "Maggi ka carton"],
+      [4, "credit", 650, "New Year party, cold drinks"],
+      [0, "credit", 380, "eggs, bread, milk"]
+  ]},
+  {"id": "c003", "name": "Rafiq", "name_hi": "रफ़ीक़", "description": "chai stall wala", "description_hi": "चाय की टपरी वाले", "phone": "+919000000103", "entries": [
+      [53, "credit", 520, "doodh, cheeni"],
+      [49, "payment", 400, "cash"],
+      [45, "credit", 460, "doodh, chai patti"],
+      [39, "payment", 500, "cash"],
+      [34, "credit", 540, "doodh, cheeni"],
+      [31, "payment", 450, "cash"],
+      [27, "credit", 680, "chai patti 1 kilo, adrak"],
+      [22, "payment", 500, "cash"],
+      [19, "credit", 720, "doodh, cheeni, elaichi"],
+      [15, "payment", 600, "cash"],
+      [11, "credit", 780, "doodh, cheeni 5 kilo"],
+      [6, "payment", 500, "cash"],
+      [3, "credit", 640, "chai patti, adrak"],
+      [0, "payment", 300, "cash"]
+  ]},
+  {"id": "c004", "name": "Suresh", "name_hi": "सुरेश", "description": "auto driver", "description_hi": "ऑटो वाले", "phone": "+919000000104", "entries": [
+      [52, "credit", 180, "doodh, bread"],
+      [47, "credit", 240, "atta 5 kilo"],
+      [43, "payment", 300, "cash"],
+      [37, "credit", 160, "sabun, surf"],
+      [31, "credit", 210, "chawal, dal"],
+      [25, "payment", 200, "cash"],
+      [20, "credit", 320, "sarson tel, gur"],
+      [12, "credit", 270, "atta 5 kilo"],
+      [7, "payment", 250, "UPI"],
+      [2, "credit", 190, "doodh, moongphali"]
+  ]},
+  {"id": "c005", "name": "Suresh", "name_hi": "सुरेश", "description": "tailor near temple", "description_hi": "मंदिर के पास वाले दर्जी", "entries": [
+      [50, "credit", 260, "chawal, cheeni"],
+      [44, "payment", 200, "cash"],
+      [38, "credit", 340, "dal, tel"],
+      [29, "payment", 250, "cash"],
+      [24, "credit", 450, "atta, sarson tel"],
+      [16, "credit", 230, "chai patti, biscuits"],
+      [10, "payment", 300, "shaadi ke silai ke paise aaye"],
+      [5, "credit", 130, "gajar, gur"]
+  ]},
+  {"id": "c006", "name": "Lakshmi", "name_hi": "लक्ष्मी", "description": "flat 302", "description_hi": "फ्लैट 302", "phone": "+919000000105", "entries": [
+      [51, "credit", 390, "rice 5 kilo, toor dal"],
+      [46, "credit", 155, "milk, curd"],
+      [40, "payment", 500, "UPI"],
+      [35, "credit", 280, "oil, soap"],
+      [27, "credit", 460, "gajar, doodh, cheeni"],
+      [21, "payment", 400, "UPI"],
+      [15, "credit", 540, "til, peanuts, gur"],
+      [8, "credit", 620, "Christmas cake, sweets"],
+      [1, "credit", 175, "milk, bread, eggs"]
+  ]},
+  {"id": "c007", "name": "Kavita", "name_hi": "कविता", "description": "flat 104, pays on the 1st", "description_hi": "फ्लैट 104", "clears_on_first": true, "entries": [
+      [54, "credit", 320, "atta, dal"],
+      [48, "credit", 210, "milk, bread"],
+      [43, "credit", 180, "eggs, biscuits"],
+      [37, "credit", 440, "rice, oil"],
+      [32, "credit", 260, "sugar, soap"],
+      [26, "credit", 390, "chai patti, coffee"],
+      [20, "credit", 510, "gajar, gur, ghee"],
+      [13, "credit", 340, "room freshener, soap"],
+      [7, "credit", 280, "peanuts, til"],
+      [2, "credit", 150, "milk, eggs"]
+  ]},
+  {"id": "c008", "name": "Venkatesh", "name_hi": "वेंकटेश", "description": "bank manager", "description_hi": "बैंक मैनेजर", "clears_on_first": true, "entries": [
+      [53, "credit", 450, "rice, sambar dal"],
+      [45, "credit", 380, "oil, sugar"],
+      [39, "credit", 520, "rice 5 kilo, curd"],
+      [33, "credit", 290, "coffee, milk"],
+      [25, "credit", 610, "coffee powder, Bournvita"],
+      [17, "credit", 480, "ghee, jaggery"],
+      [9, "credit", 430, "Christmas sweets"],
+      [3, "credit", 360, "coffee, milk, biscuits"]
+  ]},
+  {"id": "c009", "name": "Mary", "name_hi": "मैरी", "description": "nurse, church road", "description_hi": "नर्स, चर्च रोड", "entries": [
+      [49, "credit", 230, "milk, bread, eggs"],
+      [42, "payment", 230, "UPI"],
+      [36, "credit", 310, "rice, soap"],
+      [28, "payment", 310, "UPI"],
+      [22, "credit", 480, "cake ka samaan, maida, butter"],
+      [12, "credit", 260, "coffee, candles"],
+      [4, "payment", 800, "Christmas ke liye advance"]
+  ]},
+  {"id": "c010", "name": "Fatima", "name_hi": "फ़ातिमा", "description": "school teacher", "description_hi": "स्कूल टीचर", "clears_on_first": true, "entries": [
+      [55, "credit", 240, "milk, bread"],
+      [47, "credit", 190, "biscuits, sugar"],
+      [41, "credit", 330, "atta, oil"],
+      [34, "credit", 270, "eggs, Maggi"],
+      [24, "credit", 420, "chai patti, Bournvita"],
+      [16, "credit", 380, "gajar, doodh, khoya"],
+      [10, "credit", 290, "rice, dal"],
+      [1, "credit", 160, "til, gur"]
+  ]},
+  {"id": "c011", "name": "Harish", "name_hi": "हरीश", "description": "bike mechanic", "description_hi": "बाइक मैकेनिक", "phone": "+919000000106", "entries": [
+      [50, "credit", 340, "atta, tel"],
+      [44, "payment", 200, "cash"],
+      [37, "credit", 420, "chawal, dal, sabun"],
+      [31, "credit", 560, "rashan"],
+      [26, "credit", 180, "chai patti, cheeni"]
+  ]},
+  {"id": "c012", "name": "Iqbal", "name_hi": "इक़बाल", "description": "plumber", "description_hi": "प्लंबर", "entries": [
+      [46, "credit", 280, "atta, cheeni"],
+      [38, "payment", 150, "cash"],
+      [30, "credit", 390, "tel, chawal"],
+      [24, "credit", 260, "doodh, chai patti"]
+  ]},
+  {"id": "c013", "name": "Manju", "name_hi": "मंजू", "description": "flower seller", "description_hi": "फूल वाली", "phone": "+919000000107", "entries": [
+      [52, "credit", 190, "dal, namak"],
+      [43, "credit", 250, "atta 5 kilo"],
+      [35, "payment", 200, "cash"],
+      [28, "credit", 310, "sarson tel, gur"]
+  ]},
+  {"id": "c014", "name": "Dilip", "name_hi": "दिलीप", "description": "security guard", "description_hi": "सिक्योरिटी गार्ड", "entries": [
+      [48, "credit", 120, "bread, biscuits"],
+      [40, "credit", 90, "doodh, Maggi"],
+      [33, "payment", 150, "cash"],
+      [25, "credit", 140, "chai patti, cheeni"],
+      [19, "credit", 650, "kambal"],
+      [11, "payment", 400, "cash, baaki salary pe"],
+      [3, "credit", 85, "moongphali, bread"]
+  ]},
+  {"id": "c015", "name": "Shanta", "name_hi": "शांता", "description": "cook in flat 302", "description_hi": "फ्लैट 302 में खाना बनाने वाली", "entries": [
+      [45, "credit", 160, "chawal, dal"],
+      [36, "payment", 160, "cash"],
+      [29, "credit", 240, "atta, tel"],
+      [23, "credit", 180, "cheeni, gur"]
+  ]},
+  {"id": "c016", "name": "Joseph", "name_hi": "जोसेफ़", "description": "music teacher", "description_hi": "म्यूज़िक टीचर", "phone": "+919000000108", "entries": [
+      [47, "credit", 260, "bread, eggs, milk"],
+      [39, "payment", 260, "UPI"],
+      [27, "credit", 340, "coffee, sugar, soap"],
+      [14, "credit", 1650, "Christmas party ka order"],
+      [6, "payment", 1000, "UPI"],
+      [2, "credit", 480, "cake, cold drinks"]
+  ]},
+  {"id": "c017", "name": "Nasreen", "name_hi": "नसरीन", "description": "beauty parlour", "description_hi": "ब्यूटी पार्लर वाली", "phone": "+919000000109", "entries": [
+      [50, "credit", 210, "doodh, cheeni"],
+      [41, "payment", 210, "cash"],
+      [32, "credit", 290, "sabun, shampoo"],
+      [22, "credit", 360, "shaadi season, cold cream"],
+      [17, "payment", 400, "UPI"],
+      [9, "credit", 490, "room freshener, chai patti"],
+      [1, "payment", 250, "UPI"]
+  ]},
+  {"id": "c018", "name": "Ananya", "name_hi": "अनन्या", "description": "college student", "description_hi": "कॉलेज वाली", "entries": [
+      [44, "credit", 95, "Maggi, chips"],
+      [30, "payment", 95, "UPI"],
+      [21, "credit", 140, "coffee, biscuits"],
+      [5, "credit", 220, "hot chocolate, Maggi"],
+      [0, "credit", 60, "bread, milk"]
+  ]}
+]

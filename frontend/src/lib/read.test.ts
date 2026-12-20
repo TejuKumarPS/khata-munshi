@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest'
 import table from '../../../eval/test_C.csv?raw'
 import { silenceDetector } from '../audio'
 import { createMockBackend } from '../mock'
+import { TEST_SHOP } from '../test-shop'
 import { latin } from './names'
 import { checked, readAmount, readChoice, readSentence, readAmountAnswer, readOverpay, readYesNo } from './read'
 
-const shop = createMockBackend({ pace: 0 })
+const shop = createMockBackend({ pace: 0, shop: TEST_SHOP })
 const read = async (text: string) => {
   const { customers } = await shop.getLedger()
   const r = await readSentence(text, customers, async (id) => (await shop.getEntries(id)).entries)

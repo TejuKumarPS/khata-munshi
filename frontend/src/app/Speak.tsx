@@ -19,7 +19,7 @@ import { Settings } from './Settings'
 import { useShell } from './ShellContext'
 
 const NOBODY: LedgerCustomer[] = []
-const EXAMPLES = ['Ramesh took 200 on credit', 'Aslam paid back 500', 'How much does Vikram owe?']
+const EXAMPLES = ['Suresh took 200 on credit', 'Rafiq paid back 500', 'How much does Gurpreet owe?']
 const THINKING: Phase['name'][] = ['transcribing', 'interpreting']
 const TITLES: Partial<Record<Phase['name'], string>> = {
   choosing: 'Which customer?', answering: 'Balance', saying: 'Khata Munshi', asking_amount: 'How much?', overpaid: 'Too much money',
@@ -262,7 +262,7 @@ export function Speak() {
         <div className="type-box glass">
           <input
             ref={input} id="say-it" name="entry" autoComplete="off" enterKeyHint="send" maxLength={200}
-            placeholder="Ramesh took 200…" value={text} onChange={(e) => setText(e.target.value)}
+            placeholder="Rafiq took 200…" value={text} onChange={(e) => setText(e.target.value)}
           />
           <button type="submit" aria-label="Send" disabled={!text.trim()}>
             <PaperPlaneTiltIcon size={20} weight="fill" />

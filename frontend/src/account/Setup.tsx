@@ -6,7 +6,7 @@ import { Frame } from './Frame'
 import { AccountError, createShop, gate } from './session'
 
 const CHOICES = [
-  { value: 'sample', title: 'Load sample customers', text: '12 made-up customers, so you can try everything.' },
+  { value: 'sample', title: 'Load sample customers', text: '18 made-up customers with 8 weeks of entries, so you can try everything.' },
   { value: 'empty', title: 'Start empty', text: 'Add your own customers as you go.' },
 ]
 

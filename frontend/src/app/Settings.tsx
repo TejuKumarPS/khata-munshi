@@ -26,7 +26,7 @@ export function Settings({ open, onClose }: { open: boolean; onClose: () => void
       await resetShop()
       clearNotes()
       close()
-      toast({ text: 'Sample shop reset', detail: 'The 12 sample customers are back.' })
+      toast({ text: 'Sample shop reset', detail: 'The 18 sample customers are back.' })
     } catch {
       setStep('failed')
     }
@@ -80,7 +80,7 @@ export function Settings({ open, onClose }: { open: boolean; onClose: () => void
           <p className="soft" role={step === 'failed' ? 'alert' : undefined}>
             {step === 'failed'
               ? 'The shop could not be reset. Try again.'
-              : 'This clears every entry you added and brings back the 12 sample customers. It cannot be undone.'}
+              : 'This clears every entry you added and brings back the 18 sample customers. It cannot be undone.'}
           </p>
           <div className="pair">
             <button type="button" className="btn btn-plain" onClick={() => setStep('menu')}>

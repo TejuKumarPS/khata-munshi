@@ -420,7 +420,7 @@ export function Result({ phase, flow, onType }: { phase: Phase; flow: VoiceFlow;
         <>
           <p className="sheet-title">I didn’t catch that</p>
           <Heard text={phase.transcript} />
-          <p className="soft">Say a name and an amount, like “Sunita took 150 on credit”.</p>
+          <p className="soft">Say a name and an amount, like “Lakshmi took 150 on credit”.</p>
           <div className="pair">
             <button type="button" className="btn btn-plain" onClick={onType}>
               Type instead

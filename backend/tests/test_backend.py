@@ -11,6 +11,7 @@ import json
 import os
 import sys
 import urllib.error
+from datetime import datetime, timezone
 
 import boto3
 import pytest
@@ -31,10 +32,14 @@ import lambda_function as voice  # noqa: E402
 import stt  # noqa: E402
 from shared import db, llm, seed_data  # noqa: E402
 from shared.names import latin  # noqa: E402
+from small_shop import TEST_SHOP  # noqa: E402
+
+SAMPLE_SHOP = seed_data.SAMPLE_SHOP
 
 
 @pytest.fixture
-def shop():
+def shop(monkeypatch):
+    monkeypatch.setattr(seed_data, "SAMPLE_SHOP", TEST_SHOP)
     with mock_aws():
         ddb = boto3.client("dynamodb", region_name="ap-south-1")
 
@@ -130,6 +135,35 @@ def test_reset_starts_the_totals_again(shop):
     assert same_as_entries("c001") == 450
 
 
+def test_sample_shop(shop, monkeypatch):
+    """What "Load sample customers" gives a new shop, whatever the date."""
+    monkeypatch.setattr(seed_data, "SAMPLE_SHOP", SAMPLE_SHOP)
+    app_copy = os.path.join(HERE, "..", "..", "frontend", "src", "sample-shop.json")
+    with open(app_copy, encoding="utf-8") as f:
+        assert json.load(f) == SAMPLE_SHOP
+    for now in (None, datetime(2026, 12, 20, 12, tzinfo=timezone.utc), datetime(2027, 1, 1, 1, tzinfo=timezone.utc),
+                datetime(2027, 3, 1, 4, tzinfo=timezone.utc)):
+        made = seed_data.reset(True, now)
+        customers = db.list_customers()
+        assert made["customers"] == len(customers) == 18
+        assert len({c["phone"] for c in customers if c.get("phone")}) == 9
+        assert not {"Ramesh", "Sunita", "Aslam", "Vikram"} & {c["name"] for c in customers}
+        end = now or datetime.now(timezone.utc)
+        for c in customers:
+            rows = list(reversed(db.entries_for(c["customer_id"])))
+            assert all(db.parse_iso_utc(e["ts"]) <= end for e in rows) and db.balance(c["customer_id"]) == db._net(rows)
+            if c["name"] in ("Kavita", "Venkatesh", "Fatima"):
+                firsts = [i for i, e in enumerate(rows) if e["type"] == "payment"]
+                assert firsts and all(rows[i]["day"].endswith("-01") for i in firsts)
+                assert all(db._net(rows[:i + 1]) == 0 for i in firsts)
+    seed_data.reset(True)
+    rows = db.list_ledger()
+    assert (rows[0]["name"], int(rows[0]["balance"])) == ("Gurpreet", 4480)
+    assert [(r["name"], int(r["balance"])) for r in rows if r["balance"] < 0] == [("Mary", -60)]
+    assert sorted(r["name"] for r in rows if r["overdue"]) == ["Harish", "Iqbal", "Manju", "Shanta"]
+    assert all(r["days_since_last_entry"] >= 21 for r in rows if r["overdue"])
+
+
 def test_names_are_saved_in_english(shop):
     made = db.add_customer({"name": "किरण"})
     saved = db.get_customer(made["customer_id"])
@@ -140,7 +174,7 @@ def test_names_are_saved_in_english(shop):
 # ---------------------------------------------------------------- deciding
 
 CUSTOMERS = [
-    {"customer_id": c[0], "name": c[1], "name_hi": c[2], "description": c[3]} for c in seed_data.SEED_CUSTOMERS
+    {"customer_id": c["id"], "name": c["name"], "name_hi": c["name_hi"], "description": c["description"]} for c in TEST_SHOP
 ]
 LAST = {"entry_id": "e1", "type": "credit", "amount": 100, "ts": "t"}
 

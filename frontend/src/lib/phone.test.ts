@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createMockBackend } from '../mock'
+import { TEST_SHOP } from '../test-shop'
 import { normalizePhone, showPhone, takePhone } from './phone'
 import { readSentence } from './read'
 import { whatsapp } from './sentences'
@@ -42,7 +43,7 @@ describe('sample mode', () => {
   const person = { name: 'Karan', name_hi: 'Karan', description: 'Sai building' }
 
   it('gives back the same customer for the same number', async () => {
-    const api = createMockBackend({ pace: 0 })
+    const api = createMockBackend({ pace: 0, shop: TEST_SHOP })
     const first = await api.createCustomer({ ...person, phone: '98765 43210' })
     expect(first.existing).toBe(false)
     const again = await api.createCustomer({ ...person, name: 'Karan Kumar', phone: '+919876543210' })
@@ -51,13 +52,13 @@ describe('sample mode', () => {
   })
 
   it('does not merge customers without a number', async () => {
-    const api = createMockBackend({ pace: 0 })
+    const api = createMockBackend({ pace: 0, shop: TEST_SHOP })
     await api.createCustomer(person)
     expect((await api.createCustomer(person)).existing).toBe(false)
   })
 
   it('changes a number, but never to someone else’s', async () => {
-    const api = createMockBackend({ pace: 0 })
+    const api = createMockBackend({ pace: 0, shop: TEST_SHOP })
     await api.setPhone('c006', '9876543210')
     expect((await api.getLedger()).customers.find((c) => c.customer_id === 'c006')?.phone).toBe('+919876543210')
     await expect(api.setPhone('c008', '9876543210')).rejects.toThrow()

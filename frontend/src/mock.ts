@@ -12,6 +12,7 @@ import type {
   LedgerCustomer,
   Summary,
 } from './lib/types'
+import sample from './sample-shop.json'
 
 const DAY = 86_400_000
 const OVERDUE_DAYS = 7
@@ -24,23 +25,40 @@ interface Person {
   description_hi: string
   phone: string | null
 }
-type SeedEntry = [type: EntryType, amount: number, daysAgo: number, note: string]
-type SeedPerson = [id: string, name: string, hi: string, about: string, aboutHi: string, rows: SeedEntry[]]
+type SeedEntry = [daysAgo: number, type: EntryType, amount: number, note: string]
+export interface SeedPerson extends Omit<Person, 'phone'> {
+  phone?: string
+  /** Pays, on each 1st of the month, whatever the entries before it add up to. */
+  clears_on_first?: boolean
+  entries: SeedEntry[]
+}
 
-const SEED: SeedPerson[] = [
-  ['c001', 'Ramesh', 'रमेश', 'dairy wala', 'डेयरी वाला', [['credit', 250, 9, 'gud, chai patti'], ['credit', 200, 16, 'moongphali']]],
-  ['c002', 'Ramesh', 'रमेश', 'bhaiya, B-block', 'भैया, बी-ब्लॉक', [['credit', 700, 15, 'kambal'], ['payment', 300, 21, ''], ['credit', 800, 27, 'atta, tel']]],
-  ['c003', 'Sunita', 'सुनीता', 'aunty, 2nd floor', 'आंटी, दूसरी मंज़िल', [['credit', 120, 3, 'gajak'], ['credit', 180, 10, 'doodh, adrak']]],
-  ['c004', 'Mohan', 'मोहन', 'chacha, tailor', 'चाचा, दर्जी', [['payment', 350, 6, ''], ['credit', 350, 14, 'chai patti, cheeni']]],
-  ['c005', 'Priya', 'प्रिया', 'hostel student', 'हॉस्टल वाली', [['credit', 60, 1, 'maggi, coffee'], ['credit', 120, 6, 'cold cream']]],
-  ['c006', 'Aslam', 'असलम', 'rickshaw wala', 'रिक्शा वाला', [['credit', 240, 11, 'sarson tel'], ['credit', 400, 19, 'mufflers']]],
-  ['c007', 'Geeta', 'गीता', 'maid, Mehta ji ke ghar', 'मेहता जी के घर की कामवाली', [['payment', 200, 12, ''], ['credit', 200, 20, 'daal']]],
-  ['c008', 'Vikram', 'विक्रम', 'gym trainer', 'जिम ट्रेनर', [['credit', 450, 8, 'peanut butter'], ['payment', 200, 15, ''], ['credit', 700, 22, 'ghee']]],
-  ['c009', 'Kamla', 'कमला', 'sabzi wali', 'सब्ज़ी वाली', [['credit', 220, 2, 'chawal'], ['payment', 100, 9, ''], ['credit', 100, 13, 'namak, tel']]],
-  ['c010', 'Imran', 'इमरान', 'electrician', 'इलेक्ट्रीशियन', [['payment', 150, 3, ''], ['credit', 150, 11, 'battery, bulb']]],
-  ['c011', 'Pooja', 'पूजा', 'school teacher', 'स्कूल की टीचर', [['credit', 200, 20, 'heater wire'], ['credit', 300, 28, 'atta']]],
-  ['c012', 'Deepak', 'दीपक', 'paas wali dukaan', 'बगल की दुकान', [['credit', 50, 4, 'gajak'], ['credit', 25, 12, 'machis']]],
-]
+/** The same file as backend/shared/sample_shop.json. A backend test checks that they stay equal. */
+const SAMPLE_SHOP = sample as SeedPerson[]
+const HISTORY_DAYS = 60
+const MINUTE = 60_000
+const IST = 5.5 * 60 * MINUTE
+
+/** `minutes` after midnight in India, so many days ago. */
+const at = (now: number, daysAgo: number, minutes: number) =>
+  Math.floor((now + IST) / DAY) * DAY - daysAgo * DAY + minutes * MINUTE - IST
+
+/** One customer's entries with real times in shop hours. The same rules as backend/shared/seed_data.py. */
+function entriesWithTimes(person: SeedPerson, now: number) {
+  const rows = person.entries.map(([daysAgo, type, amount, note], i) => {
+    const nth = Number(person.id.slice(1)) * 5 + i
+    return { ts: daysAgo === 0 ? now - (5 + nth) * MINUTE : at(now, daysAgo, 480 + ((nth * 97) % 780)), type, amount, note }
+  })
+  if (person.clears_on_first) {
+    for (let daysAgo = HISTORY_DAYS; daysAgo >= 0; daysAgo--) {
+      const ts = at(now, daysAgo, 465)
+      if (new Date(ts + IST).getUTCDate() !== 1 || ts > now) continue
+      const due = rows.reduce((sum, r) => (r.ts < ts ? sum + signed(r.type, r.amount) : sum), 0)
+      if (due > 0) rows.push({ ts, type: 'payment', amount: due, note: '1 tareekh ka hisaab, UPI' })
+    }
+  }
+  return rows.sort((a, b) => a.ts - b.ts)
+}
 
 interface StoredEntry extends Entry {
   customer_id: string
@@ -52,11 +70,11 @@ const words = (text: string) =>
 
 /** Sentences the sample mic "hears", in the order of the demo script. */
 const SCRIPT = [
-  'Ramesh ne do sau ka udhaar liya',
-  'Aslam ne paanch sau rupaye wapas diye',
-  'Vikram ka kitna baaki hai',
-  'Aslam ki pehle wali entry galat thi, teen sau likho',
-  'Sunita ne ek sau pachaas ka udhaar liya, chai patti',
+  'Kavita ne ek sau bees liye aur Rafiq ne do sau diye',
+  'Lakshmi ne gajar li',
+  'Suresh ne do sau ka udhaar liya',
+  'Gurpreet ka kitna baaki hai',
+  'Rafiq ki pehle wali entry galat thi, ek sau pachaas likho',
   'Naya customer Rohit sau rupaye udhaar',
 ]
 
@@ -67,9 +85,11 @@ export interface MockOptions {
   /** Multiplies every fake network delay. Tests use 0. */
   pace?: number
   now?: () => number
+  /** The customers it starts with. Tests use a small fixed shop. */
+  shop?: SeedPerson[]
 }
 
-export function createMockBackend({ pace = 1, now = Date.now }: MockOptions = {}): Backend {
+export function createMockBackend({ pace = 1, now = Date.now, shop = SAMPLE_SHOP }: MockOptions = {}): Backend {
   let people: Person[] = []
   let entries: StoredEntry[] = []
   let serial = 0
@@ -79,12 +99,12 @@ export function createMockBackend({ pace = 1, now = Date.now }: MockOptions = {}
   const newId = () => `e${String(++serial).padStart(4, '0')}`
 
   const seed = () => {
-    people = SEED.map(([id, name, name_hi, description, description_hi]) => ({
-      id, name, name_hi, description, description_hi, phone: null,
+    people = shop.map(({ id, name, name_hi, description, description_hi, phone = null }) => ({
+      id, name, name_hi, description, description_hi, phone,
     }))
-    entries = SEED.flatMap(([customer_id, , , , , rows]) =>
-      rows.map(([type, amount, daysAgo, note]) => ({
-        customer_id, entry_id: newId(), ts: new Date(now() - daysAgo * DAY).toISOString(),
+    entries = shop.flatMap((person) =>
+      entriesWithTimes(person, now()).map(({ ts, type, amount, note }) => ({
+        customer_id: person.id, entry_id: newId(), ts: new Date(ts).toISOString(),
         type, amount, note, voided: false, voided_reason: null,
       })),
     )
@@ -182,7 +202,7 @@ export function createMockBackend({ pace = 1, now = Date.now }: MockOptions = {}
       await delay(650)
       const r = await readSentence(transcript, ledger().customers, async (id) => entriesOf(id))
       nextHeard =
-        r.status === 'needs_choice' ? 'dairy wala'
+        r.status === 'needs_choice' ? 'auto driver'
         : r.status === 'ready' || (r.status === 'needs_new_customer' && r.new_customer_phone) ? 'haan sahi hai'
         : null
       return r

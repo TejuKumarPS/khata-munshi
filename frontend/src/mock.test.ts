@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest'
 import type { Backend, InterpretResponse } from './lib/types'
 import { readAmount } from './lib/read'
 import { createMockBackend } from './mock'
+import { TEST_SHOP } from './test-shop'
 
-const fresh = () => createMockBackend({ pace: 0 })
+const fresh = () => createMockBackend({ pace: 0, shop: TEST_SHOP })
 
 async function save(api: Backend, r: InterpretResponse) {
   if (r.status !== 'ready') throw new Error(`expected ready, got ${r.status}`)
@@ -17,22 +18,41 @@ async function save(api: Backend, r: InterpretResponse) {
   })
 }
 
-describe('demo shop seed', () => {
-  it('matches the numbers in the master roadmap', async () => {
-    const api = fresh()
-    const ledger = await api.getLedger()
-    expect(ledger.customers).toHaveLength(12)
-    expect(ledger.total_due).toBe(4515)
-    const { reminders } = await api.getReminders()
-    expect(reminders.map((r) => r.customer_id).sort()).toEqual(['c001', 'c002', 'c006', 'c008', 'c011'])
-    expect(reminders.reduce((s, r) => s + r.balance, 0)).toBe(3740)
-    const seen = Object.fromEntries(
-      ledger.customers.map((c) => [c.customer_id, [c.balance, c.days_since_last_entry]]),
-    )
-    expect(seen).toEqual({
-      c001: [450, 9], c002: [1200, 15], c003: [300, 3], c004: [0, 6], c005: [180, 1], c006: [640, 11],
-      c007: [0, 12], c008: [950, 8], c009: [220, 2], c010: [0, 3], c011: [500, 20], c012: [75, 4],
+describe('sample shop', () => {
+  const load = (when: string) => createMockBackend({ pace: 0, now: () => Date.parse(when) })
+
+  it.each(['2026-12-20T12:00:00Z', '2026-12-31T20:00:00Z', '2027-01-01T01:00:00Z', '2027-03-01T09:00:00Z'])(
+    'looks like a busy shop on %s', async (when) => {
+      const api = load(when)
+      const { customers } = await api.getLedger()
+      expect(customers).toHaveLength(18)
+      expect(customers.filter((c) => c.phone)).toHaveLength(9)
+      expect(customers[0]).toMatchObject({ name: 'Gurpreet', balance: 4480 })
+      expect(customers.filter((c) => c.name === 'Suresh').map((c) => c.description).sort()).toEqual(['auto driver', 'tailor near temple'])
+      expect(customers.filter((c) => c.balance < 0).map((c) => [c.name, c.balance])).toEqual([['Mary', -60]])
+      const late = customers.filter((c) => c.overdue)
+      expect(late.map((c) => c.name)).toEqual(['Harish', 'Iqbal', 'Manju', 'Shanta'])
+      expect(Math.min(...late.map((c) => c.days_since_last_entry))).toBeGreaterThanOrEqual(21)
+      expect(Math.min(...customers.map((c) => c.days_since_last_entry))).toBe(0)
+      for (const c of customers) {
+        const { entries } = await api.getEntries(c.customer_id)
+        expect(entries.every((e) => Date.parse(e.ts) <= Date.parse(when))).toBe(true)
+        expect(entries.reduce((sum, e) => sum + (e.type === 'credit' ? e.amount : -e.amount), 0)).toBe(c.balance)
+      }
     })
+
+  it('has people who clear their khata on the 1st', async () => {
+    const api = load('2026-12-20T12:00:00Z')
+    for (const id of ['c007', 'c008', 'c010']) {
+      const { entries } = await api.getEntries(id)
+      const paid = entries.filter((e) => e.type === 'payment')
+      expect(paid.map((e) => e.ts)).toEqual(['2026-12-01T02:15:00.000Z', '2026-11-01T02:15:00.000Z'])
+    }
+  })
+
+  it('has no one from the old sample', async () => {
+    const names = (await load('2026-12-20T12:00:00Z').getLedger()).customers.map((c) => c.name)
+    for (const old of ['Ramesh', 'Sunita', 'Aslam', 'Vikram']) expect(names).not.toContain(old)
   })
 })
 
