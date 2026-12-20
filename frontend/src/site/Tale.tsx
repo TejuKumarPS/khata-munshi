@@ -4,7 +4,6 @@ import {
   animate, motion, useMotionValueEvent, useReducedMotion, useScroll, useTransform, type MotionValue,
 } from 'motion/react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link } from 'react-router'
 import { Avatar, Money } from '../ui/parts'
 import { Picture } from '../ui/Picture'
 import { Snow } from '../ui/Snow'
@@ -83,7 +82,6 @@ function Scene({ t, s }: { t: Time; s: number }) {
   const opacity = useTransform(t, leave, [1, last ? 1 : 0])
   const y = useTransform(t, leave, [0, last ? 0 : -36])
   const seen = useTransform(t, (v) => (v >= s && (last || v < s + 1) ? 'visible' : 'hidden'))
-  const button = useTransform(t, [s + 0.56, s + 0.68], [0, 1])
   return (
     <motion.div className="ts-scene" style={{ opacity, y, visibility: seen }}>
       {s === 0 && <h1>This is Sharma ji.</h1>}
@@ -92,13 +90,6 @@ function Scene({ t, s }: { t: Time; s: number }) {
           {l.text}
         </Line>
       ))}
-      {last && (
-        <motion.div style={{ opacity: button }}>
-          <Link to="/" className="btn btn-white">
-            See how it helps
-          </Link>
-        </motion.div>
-      )}
     </motion.div>
   )
 }
@@ -165,8 +156,10 @@ function Live() {
       const top = el.getBoundingClientRect().top + window.scrollY
       const room = el.offsetHeight - window.innerHeight
       const now = goal ?? ((window.scrollY - top) / room) * END
-      const next = way > 0 ? STOPS.find((s) => s > now + 0.03) : STOPS.findLast((s) => s < now - 0.03)
-      if (next === undefined || now > END + 0.02) return
+      // The last stop is the section under the story.
+      const stops = [...STOPS, (el.offsetHeight / room) * END]
+      const next = way > 0 ? stops.find((s) => s > now + 0.03) : stops.findLast((s) => s < now - 0.03)
+      if (next === undefined || now > stops.at(-1)! + 0.03) return
       e.preventDefault()
       run?.stop()
       goal = next
@@ -343,9 +336,6 @@ function Still() {
         {SCENES.map((lines, s) => (
           <p key={s}>{lines.map((l) => l.text).join(' ')}</p>
         ))}
-        <Link to="/" className="btn btn-white">
-          See how it helps
-        </Link>
       </div>
       <Picture name="sharma-speaking" alt="Sharma ji speaking to his phone" width={872} height={1200} sizes="(min-width: 800px) 40vw, 80vw" eager />
     </section>

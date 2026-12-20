@@ -39,6 +39,30 @@ export function About() {
     <>
       <Tale />
 
+      <section id="team" className="makers on-red lines">
+        <Snow />
+        <Rise className="makers-text">
+          <h2>Team Winter Stack</h2>
+          <p>Khata Munshi is designed and built by Vinayak, Tejukumar and Tejaswi.</p>
+          <div className="makers-do">
+            <Link to="/" className="btn btn-white">
+              See how it helps
+            </Link>
+            <Link to="/contact" className="btn btn-glass glass clear">
+              Contact us
+            </Link>
+          </div>
+        </Rise>
+        <div className="makers-scene" aria-hidden="true">
+          <Picture className="makers-street" name="street" alt="" width={1600} height={548} sizes="(min-width: 800px) 90vw, 180vw" />
+          <div className="shopfront">
+            <Picture name="store-front" alt="" width={1526} height={1200} sizes="(min-width: 800px) 46vw, 108vw" />
+            <p className="sign">Vinayak, Tejukumar & Tejaswi</p>
+          </div>
+          <Picture className="makers-sacks" name="sacks" alt="" width={1600} height={590} sizes="(min-width: 800px) 24vw, 50vw" />
+        </div>
+      </section>
+
       <section id="built" className="beliefs slide">
         <Rise className="beliefs-art">
           <Picture name="sharma-chai" alt="Sharma ji on a stool, drinking chai and looking at his phone" width={702} height={1200} sizes="(min-width: 800px) 28vw, 50vw" />
@@ -99,25 +123,6 @@ export function About() {
             </Rise>
           ))}
         </dl>
-      </section>
-
-      <section id="team" className="makers on-red lines">
-        <Snow />
-        <Rise className="makers-text">
-          <h2>Team Winter Stack</h2>
-          <p>Khata Munshi is designed and built by Vinayak, Tejukumar and Tejaswi.</p>
-          <Link to="/contact" className="btn btn-white">
-            Contact us
-          </Link>
-        </Rise>
-        <div className="makers-scene" aria-hidden="true">
-          <Picture className="makers-street" name="street" alt="" width={1600} height={548} sizes="(min-width: 800px) 90vw, 180vw" />
-          <div className="shopfront">
-            <Picture name="store-front" alt="" width={1526} height={1200} sizes="(min-width: 800px) 46vw, 108vw" />
-            <p className="sign">Vinayak, Tejukumar & Tejaswi</p>
-          </div>
-          <Picture className="makers-sacks" name="sacks" alt="" width={1600} height={590} sizes="(min-width: 800px) 24vw, 50vw" />
-        </div>
       </section>
 
       <section id="credits" className="quick">

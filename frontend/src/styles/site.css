@@ -232,8 +232,9 @@ html.lenis, html.lenis body { height: auto; }
 .aws dd { margin-top: 4px; max-width: 40ch; font-size: 15px; color: var(--ink-2); }
 
 .makers { position: relative; overflow: hidden; color: #fff; text-align: center; padding: 88px 0 0; background: radial-gradient(60% 60% at 50% 90%, #cf3440, transparent), linear-gradient(#a3161f, #87121a); }
-.makers-text { position: relative; padding: 0 var(--pad); }
+.makers-text { position: relative; z-index: 1; padding: 0 var(--pad); }
 .makers-text p { margin: 14px auto 26px; max-width: 34ch; font-size: 18px; color: rgba(255, 255, 255, 0.94); text-wrap: balance; }
+.makers-do { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
 .makers-scene { position: relative; margin-top: 44px; }
 .makers-street { position: absolute; left: 50%; bottom: 8px; width: max(100%, 780px); transform: translateX(-50%); opacity: 0.55; }
 .makers-street img { width: 100%; }
@@ -355,8 +356,9 @@ html.lenis, html.lenis body { height: auto; }
   .aws-map img { width: min(100%, 100svh); height: auto; margin: 0 auto; }
   .aws dl { grid-template-columns: repeat(3, 1fr); gap: 20px 36px; }
   .beliefs-art img { width: 330px; }
-  .makers { padding-top: 112px; }
-  .makers-street { width: 112%; }
+  .makers { min-height: 100svh; display: flex; flex-direction: column; justify-content: space-between; padding-top: clamp(84px, 11svh, 130px); }
+  .shopfront { width: clamp(480px, (100svh - 350px) * 1.27, 1000px); }
+  .makers-street { width: max(100%, min(112%, (100svh - 300px) * 2.92)); }
   .makers-sacks { left: max(2vw, calc(50% - 600px)); width: 320px; }
   .write-in { grid-template: auto minmax(0, 1fr) / minmax(0, 6fr) minmax(0, 6fr); gap: 0 64px; padding-top: 136px; }
   .write-text > p { font-size: 19px; margin-top: 18px; }
@@ -454,13 +456,11 @@ html.lenis, html.lenis body { height: auto; }
 .ts-scene { position: absolute; inset: 0 0 auto; display: grid; gap: 14px; justify-items: start; font-size: clamp(22px, min(6.6vw, 3.6svh), 40px); line-height: 1.22; letter-spacing: -0.02em; font-weight: 600; text-wrap: pretty; }
 .ts-scene h1 { font-size: 1.6em; line-height: 1.05; letter-spacing: -0.03em; }
 .ts-scene .strong { font-size: 1.2em; font-weight: 800; line-height: 1.12; }
-.ts-scene .btn { margin-top: 6px; font-size: 17px; letter-spacing: 0; }
 .ts-along { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: #f3b229; transform-origin: 0 50%; }
 .ts-still { display: grid; justify-items: center; gap: 24px; padding: 120px var(--pad) 0; color: #fff; background: linear-gradient(#94131c, #7a0d15); overflow: hidden; }
 .ts-still > div { max-width: 620px; }
 .ts-still h1 { font-size: 40px; line-height: 1.05; letter-spacing: -0.03em; }
 .ts-still p { margin-top: 14px; font-size: 19px; }
-.ts-still .btn { margin-top: 24px; }
 .ts-still img { height: 420px; width: auto; }
 @media (min-width: 800px) and (min-aspect-ratio: 1 / 1) {
   .ts-stage { --shop: min(58vw, 108svh); height: 100svh; }
@@ -496,4 +496,4 @@ html.lenis, html.lenis body { height: auto; }
   .ts-still > div { padding-bottom: 80px; align-self: center; }
   .ts-still img { height: 80svh; }
 }
-@media (min-width: 1700px) and (min-aspect-ratio: 1 / 1) { .ts-who, .ts-entry { zoom: 1.35; } .ts-scene .btn { font-size: 20px; min-height: 60px; padding-inline: 28px; } }
+@media (min-width: 1700px) and (min-aspect-ratio: 1 / 1) { .ts-who, .ts-entry { zoom: 1.35; } }
