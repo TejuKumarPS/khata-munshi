@@ -9,14 +9,14 @@ A red shop, glass on top of it, and paper inside. Speaking happens on red. Readi
 | Brand red | `#A3161F` | Speak screen, hero, main buttons |
 | Logo red | `#C8102E` | The logo, icons and browser bar only |
 | Paper | `#FFFDF8` | Ledger, reminders, today, website sections |
-| Green | see `--got` | Money received, saved |
-| Due red | see `--due` | Money owed |
+| Green | `#117D49` | Money received, saved |
+| Due red | same as brand red | Money owed |
 
 No yellow in the interface; it appears only inside the illustrations. Tokens are at the top of `frontend/src/styles/base.css`. Use tokens, not raw values.
 
 ## Type
 
-Plus Jakarta Sans for everything. Instrument Serif italic for one word in the landing headline, nowhere else. Both are served from the app. Numbers use tabular figures and Indian grouping (₹1,20,000).
+Plus Jakarta Sans for everything. Instrument Serif italic for one word in the landing headline, and Yatra One for the name on the shop sign, nowhere else. All three are served from the app. Numbers use tabular figures and Indian grouping (₹1,20,000).
 
 ## Layout
 
@@ -26,6 +26,14 @@ Plus Jakarta Sans for everything. Instrument Serif italic for one word in the la
 ## Lines
 
 `styles/lines.svg` is the pattern on every red background: two ribbons of thin lines that pinch and spread like a voice. It is drawn by `tools/lines.py`. Add the class `lines` to use it.
+
+## Entries
+
+An account's entries sit on raised white cards, one for each day, with a firm line between rows. "You gave" is tinted red and "You got" green, and their headings stay at the top while scrolling. The tokens are `--line-firm`, `--raised`, `--due-tint` and `--got-tint`.
+
+## Winter
+
+Light snow falls on the red backgrounds only, never over the khata. It is off with reduced motion, and has a switch in Settings. The mic wears a knitted scarf (`ui/Scarf.tsx`), and each character in the pictures has a scarf of another colour.
 
 ## Glass
 

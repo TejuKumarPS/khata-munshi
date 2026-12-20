@@ -26,7 +26,7 @@ The shopkeeper says "Suresh ne do sau ka udhaar liya". Khata Munshi asks which S
 | "Iqbal gave 1000" (the balance is 780) | Asks if you gave 220 back |
 | "Cancel what I just said" | Finds the last entry and asks before removing it |
 
-It understands Hindi, English and a mix of both, and replies in the language you used. It also makes WhatsApp reminders for old dues and reads the day's totals aloud.
+It understands Hindi, English and a mix of both, and replies in the language you used. It also writes WhatsApp reminders for old dues, shows a short report for each customer, and reads the day's totals aloud.
 
 ![The mic, checking two entries from one sentence, the ledger and the reminders](docs/images/app.jpg)
 
@@ -146,11 +146,16 @@ In this sample mode nothing reaches a server, and the words the mic "hears" are 
 | `npm test` | Unit tests |
 | `npm run typecheck`, `npm run lint` | Code checks |
 
-Backend tests, from the main folder: `python -m pytest backend/tests` (needs `pytest` and `boto3`).
+Backend tests, from the main folder. They use a pretend AWS, so no account is needed:
+
+```
+pip install pytest "moto[dynamodb]" tzdata
+python -m pytest backend/tests
+```
 
 ## Connect the app to your own backend
 
-Edit `frontend/.env` and restart. Every `VITE_` value ends up in public JavaScript, so never put a secret in one.
+Edit `frontend/.env`, add the lines that are missing, and restart. Every `VITE_` value ends up in public JavaScript, so never put a secret in one.
 
 | Variable | Value |
 | --- | --- |
@@ -158,7 +163,7 @@ Edit `frontend/.env` and restart. Every `VITE_` value ends up in public JavaScri
 | `VITE_API_BASE` | The API Gateway address, with no slash at the end |
 | `VITE_USER_POOL_ID`, `VITE_USER_POOL_CLIENT_ID` | The Cognito login pool and its app client |
 | `VITE_REQUIRE_LOGIN` | `true` removes the demo login |
-| `VITE_STREAMING` | `true` turns on live words from Transcribe |
+| `VITE_STREAMING` | `true` turns on live words from Transcribe. Also needs `VITE_AWS_REGION` and `VITE_COGNITO_POOL_ID`, the Cognito identity pool |
 | `VITE_STT` | `transcribe` skips Whisper |
 
 Add your site's address to the CORS origins of API Gateway and of the S3 bucket. The settings of the two Lambdas are in [docs/readme-voice.md](docs/readme-voice.md).
@@ -176,6 +181,7 @@ frontend/src
   app/          speak, ledger, customer, reminders, today, settings
   site/         home, about, contact, legal pages
   account/      login, shop setup and the session
+  ui/           shared pieces: the voice wave, sheets, snow
   lib/          types, wording, sentence rules, formats
   api.ts        every call to the backend
   mock.ts       sample mode, same interface as the API

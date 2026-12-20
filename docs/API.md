@@ -7,11 +7,12 @@ Owners: **A** is voice and AI (Lambda `khata-voice`), **B** is backend and data 
 ## Rules for every call
 
 - The base URL comes from `VITE_API_BASE`. There is no `/v1` prefix.
-- The app sends `x-demo-key` today. For a real account it also sends `authorization: Bearer <Cognito ID token>`, and the shop comes from the token's `sub`.
-- A 401 to a call that carried a token logs the shopkeeper out, so use 401 only for a bad key or token.
+- The app sends `authorization: Bearer <Cognito ID token>`, and the shop comes from the token's `sub`. API Gateway checks the token first. Only `GET /health` and `GET /voice/health` are open.
+- The code still accepts an `x-demo-key` header when `DEMO_KEY` is set on a Lambda, for your own tests. It is not set on the live one.
+- A 401 to a call that carried a token logs the shopkeeper out, so use 401 only for a bad token.
 - Answer `OPTIONS` with 200 and no login on every route, or browsers block the real call.
-- Every POST has `content-type: application/json`. Allow both headers in CORS.
-- Every answer is JSON, including errors: `{"error": "short message"}` with 400 (bad input), 401 (key or token) or 500.
+- Every POST has `content-type: application/json`. Allow both `authorization` and `content-type` in CORS.
+- Every answer is JSON, including errors: `{"error": "short message"}` with 400 (bad input), 401 (token), 404 (no such route), 500, or 503 (Whisper is busy).
 - Money is whole rupees. Times are ISO 8601 in UTC. Days are Indian dates, such as `2026-12-18`.
 - The app gives up on a call after 20 seconds. It never repeats a save by itself.
 
@@ -29,23 +30,23 @@ Owners: **A** is voice and AI (Lambda `khata-voice`), **B** is backend and data 
 | `POST /customers` | B | `{"name", "name_hi", "description", "phone"}`, phone is optional | `{"customer_id", "name", "phone"}` |
 | `POST /customers/phone` | B | `{"customer_id", "phone"}` | `{"customer_id", "phone"}` |
 | `POST /entries` | B | see below | `{"ok": true, "entry_id", "balance"}` |
-| `POST /speak` | B | `{"text", "lang": "en-IN", "name"}`, name is optional | `{"audio_base64", "content_type": "audio/mpeg"}` |
+| `POST /speak` | B | `{"text", "lang", "name"}`, `lang` is `en-IN` or `hi-IN`, name is optional | `{"audio_base64", "content_type": "audio/mpeg", "engine", "region"}` |
 | `GET /reminders`, `POST /reminders/refresh` | B | | `{"reminders": [...]}` |
 | `GET /summary`, `POST /summary/refresh` | B | | the summary object |
 | `POST /demo/reset` | B | `{"load_sample": true}` | `{"ok": true}` |
 | `GET /me` | B | login only | `{"user", "shop"}`, with `shop` as `null` before setup |
 | `POST /shop` | B | login only: `{"shop_name", "load_sample"}` | `{"user", "shop"}` |
 
-The text is English, so the app sends `lang: "en-IN"`. The voice pauses briefly after `name`, the customer in the sentence.
+The app sends `hi-IN` for Hindi and Hinglish, and `en-IN` for English. Hindi uses Kajal's neural voice, which pauses briefly after `name`, the customer in the sentence. English uses her generative voice. `text` can have up to 500 characters.
 
 ## One spoken entry, step by step
 
-1. The app records up to 15 seconds and asks for an upload URL. `ext` depends on the browser.
-2. It sends the audio with a plain `PUT` to `upload_url`, with **no extra headers**. Do not sign a content type into the URL.
-3. It starts transcription, then asks for the result every 1.5 seconds for up to 60 seconds. `status` is `IN_PROGRESS`, `COMPLETED` or `FAILED`.
+1. The app records up to 15 seconds and sends the clip to `/voice/whisper`. `ext` depends on the browser.
+2. If Whisper cannot answer, the app uses the live words from Transcribe, when that is turned on.
+3. If there are none, it takes the slow way. It asks for an upload URL and sends the audio with a plain `PUT` to `upload_url`, with **no extra headers**. Do not sign a content type into the URL. Then it starts transcription and asks for the result every 1.5 seconds for up to 60 seconds. `status` is `IN_PROGRESS`, `COMPLETED` or `FAILED`.
 4. It sends the words to `/voice/interpret` with `"mode": "entry"`.
 5. If several customers match, the shopkeeper taps one or says which (`"mode": "choose"`).
-6. It plays `readback_text` through `/speak` and shows a confirm card. The shopkeeper taps Confirm or says yes (`"mode": "yesno"`).
+6. It plays `reply`, or its own sentence, through `/speak` and shows a confirm card. The shopkeeper taps Confirm or says yes (`"mode": "yesno"`).
 7. Only then does it call `POST /entries`.
 
 Typing an entry skips steps 1 to 3.
@@ -149,7 +150,7 @@ Answer: `{"status": "yes"}`, `{"status": "no"}` or `{"status": "unclear"}`.
 | `change_amount` | `entry_id` and the new `amount` |
 | `cancel_last` | nothing |
 
-Several entries from one sentence are saved together, or not at all:
+Up to 4 entries from one sentence are saved together, or not at all. The answer then also has `results`, one for each entry:
 
 ```json
 {"entries": [{"action": "credit", "customer_id": "c001", "amount": 100, "note": "dal"}, {"action": "payment", "customer_id": "c001", "amount": 50, "note": ""}], "transcript": "...", "request_id": "..."}
@@ -171,13 +172,14 @@ A change or a cancel marks the old entry `voided`. It stays in the list and the 
 - `balance` is credits minus payments, leaving out voided entries. Below zero means the customer has credit.
 - `overdue` is true when the balance is above 0 and the last entry was 7 or more days ago.
 - `whatsapp_url` is `https://wa.me/?text=` plus the encoded message, with no phone number. The app builds its own link, with the number when it has one.
-- `phone` is `+91XXXXXXXXXX`, or null. One number belongs to one customer in a shop. The app shows and edits numbers once ledger customers carry this field, which the backend does not send yet.
+- `phone` is `+91XXXXXXXXXX`, or null. One number belongs to one customer in a shop. The ledger sends it for every customer, and the app shows it and can change it.
 - A number that is already taken gets a 400 that ends in `already belongs to NAME`. The app finds that customer and uses them. An answer of `{"customer_id", "name", "existing": true}` works too, and is better when two customers share a name.
 - `top_dues` is a list of `{"name", "balance"}`.
+- `message_hi` and `text_hi` hold English text. The names are from an earlier version.
 
 ## Live transcription (A)
 
-Add `frontend/src/stream.js` and set `VITE_STREAMING=true`. The app finds the file by itself. Without it, the app uses the upload steps above.
+`frontend/src/stream.js` sends the microphone to Amazon Transcribe Streaming straight from the browser. Set `VITE_STREAMING=true`, `VITE_AWS_REGION` and `VITE_COGNITO_POOL_ID` to turn it on. Its one function:
 
 ```js
 // Calls back with the text so far, and the final text. `mic` is a microphone that is already open.

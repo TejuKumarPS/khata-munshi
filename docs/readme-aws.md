@@ -1,6 +1,6 @@
-# AWS Architecture & Operations Summary (for README)
+# AWS Architecture & Operations Summary
 
-All services run serverless in **Asia Pacific (Mumbai), `ap-south-1`**.
+All services run serverless in **Asia Pacific (Mumbai), `ap-south-1`**. The one exception is Polly's generative voice, which is called in Frankfurt (`eu-central-1`).
 
 ## AWS Services Used
 
@@ -10,8 +10,8 @@ All services run serverless in **Asia Pacific (Mumbai), `ap-south-1`**.
 | **AWS Lambda (`khata-data`, `khata-voice`)** | Python 3.12 serverless compute separating fast ledger/data calls from slower voice/AI calls |
 | **Amazon DynamoDB** | On-demand tables (`khata_shops`, `khata_customers`, `khata_entries` with `by_day` GSI, `khata_reminders`, `khata_summaries`) with `<shop_id>#` key prefixing for per-account isolation |
 | **Amazon S3** | Private audio bucket with Block Public Access enabled, CORS for presigned `PUT`/`GET`, and a 1-day lifecycle expiry (`expire-1-day`) |
-| **Amazon Transcribe** | Speech-to-text for Hindi, English, and Hinglish (batch + optional live streaming) |
-| **Amazon Bedrock** | Converse API extracts structured intent/customer/amount JSON only; deterministic code validates every field and writes all spoken text |
+| **Amazon Transcribe** | The backup listener for Hindi, English, and Hinglish, when Whisper is busy (live from the browser, or a batch job on the recorded clip) |
+| **Amazon Bedrock** | Supported, and off by default. With `MODEL_ID` set on `khata-voice`, a Bedrock model steps in when no other model answers. It returns only structured JSON, and code checks every field |
 | **Amazon Polly** | `Kajal`: Hindi (`hi-IN`) with the neural engine in `ap-south-1`, English (`en-IN`) with the generative engine in `eu-central-1`, or neural when that fails. `POLLY_GENERATIVE_REGION` set to empty keeps it neural. Generative is free only up to 100,000 characters a month for an account's first 12 months. She speaks readbacks, balance answers, and daily summaries |
 | **Amazon Cognito** | User Pool (`khata-web`) for email/password login + JWT tokens; Identity Pool (`khata-identity-pool`) with guest IAM role restricted solely to Transcribe streaming |
 | **Amazon EventBridge Scheduler** | Daily 9:00 AM IST reminders job and 9:00 PM IST summary job targeting `khata-data` |
@@ -21,7 +21,7 @@ All services run serverless in **Asia Pacific (Mumbai), `ap-south-1`**.
 
 * **Per-account isolation:** Every customer, entry, reminder, and summary partition key is prefixed with `<shop_id>#`, where `shop_id` comes strictly from the verified Cognito token's `sub` claim (never from the request body).
 * **Open health checks only:** `GET /health`, `GET /voice/health`, and `OPTIONS` preflight routes stay unauthenticated; every data and voice route enforces Cognito JWT verification at API Gateway (`x-demo-key` and `DEMO_KEY` removed after cutover).
-* **Voice privacy:** Uploaded audio recordings are automatically deleted from S3 after 1 day via lifecycle policy, and reminders open WhatsApp without storing customer phone numbers.
+* **Voice privacy:** Uploaded audio recordings are automatically deleted from S3 after 1 day via lifecycle policy, and Whisper clips are not stored by the app at all. A customer's phone number is optional. It is kept in that shop's own records to open the right WhatsApp chat, and is not added to what the AI reads.
 * **No keys in git:** Only public identifiers (API URL, User Pool ID, App Client ID, Identity Pool ID) are documented; secrets and tokens are excluded from the repository.
 * **Known hackathon shortcuts:** Demo customers are fictional; both Lambdas currently share `khata-lambda-role` (production should use separate least-privilege roles per Lambda).
 
