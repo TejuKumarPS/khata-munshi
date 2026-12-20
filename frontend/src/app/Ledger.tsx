@@ -12,6 +12,7 @@ import type { LedgerCustomer } from '../lib/types'
 import { Avatar, Money, Problem, RowBones } from '../ui/parts'
 import { PhoneField } from '../ui/PhoneField'
 import { Sheet } from '../ui/Sheet'
+import { Snow } from '../ui/Snow'
 import { useShell } from './ShellContext'
 
 function Row({ c }: { c: LedgerCustomer }) {
@@ -142,6 +143,7 @@ export function Ledger() {
   return (
     <>
       <header className="bar on-red">
+        <Snow faint />
         {q === null ? (
           <div className="bar-row">
             <h1>{shopName}</h1>

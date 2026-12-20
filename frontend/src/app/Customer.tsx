@@ -13,6 +13,7 @@ import type { Entry, EntryType, LedgerCustomer } from '../lib/types'
 import { AmountPad, Avatar, Money, Problem, RowBones } from '../ui/parts'
 import { PhoneField } from '../ui/PhoneField'
 import { Sheet } from '../ui/Sheet'
+import { Snow } from '../ui/Snow'
 import { ReminderSheet } from './ReminderSheet'
 import { useShell } from './ShellContext'
 
@@ -210,6 +211,7 @@ export function Customer() {
   return (
     <>
       <header className="bar on-red">
+        <Snow faint />
         <div className="bar-row">
           <Link to="/app/ledger" className="icon-btn back" aria-label="Back to ledger">
             <ArrowLeftIcon size={22} />

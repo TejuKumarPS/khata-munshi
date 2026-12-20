@@ -6,6 +6,7 @@ import { createContext, use, useRef, type PointerEvent, type ReactNode } from 'r
 import { Link } from 'react-router'
 import { ease } from '../lib/motion'
 import { Picture } from '../ui/Picture'
+import { Snow } from '../ui/Snow'
 import { Wave } from '../ui/Wave'
 import { START, STORE } from './start'
 
@@ -83,6 +84,7 @@ export function Hero() {
 
   return (
     <section ref={box} className={`hero on-red lines${seen ? '' : ' away'}`} onPointerMove={move}>
+      <Snow />
       <motion.div className="spotlight" aria-hidden="true" style={{ x: glowX, y: glowY }} />
       <motion.div className="hero-text" style={{ opacity: fade, y: textY }}>
         <h1>

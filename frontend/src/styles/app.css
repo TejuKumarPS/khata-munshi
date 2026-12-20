@@ -9,6 +9,8 @@
 .page { position: relative; grid-area: 1 / 1; min-width: 0; display: flex; flex-direction: column; }
 /* Only what is written on a page slides. Its red bar and paper stay still, so nothing shows through at the edges. */
 .page > .bar > *, .page > .paper > * { animation: slip 340ms var(--ease); }
+.app > .snow { position: fixed; z-index: 0; }
+.page .bar > .snow { animation: none; }
 @keyframes slip { from { transform: translateX(var(--from, 0)); } }
 html.sheet-open { overflow: hidden; }
 /* Speak fits the screen, so it never scrolls. Very short screens (a phone on its side) still can. */
@@ -18,7 +20,7 @@ html.sheet-open { overflow: hidden; }
 }
 
 /* App bar */
-.bar { background: url('./lines.svg') 60% 40% / 1100px auto var(--brand-red); color: #fff; padding: calc(8px + env(safe-area-inset-top)) 16px 0; }
+.bar { position: relative; z-index: 1; background: url('./lines.svg') 60% 40% / 1100px auto var(--brand-red); color: #fff; padding: calc(8px + env(safe-area-inset-top)) 16px 0; }
 .bar-row { min-height: 52px; display: flex; align-items: center; gap: 12px; }
 .bar h1 { font-size: 20px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.3; }
 .bar .icon-btn { margin-right: -8px; }
@@ -250,6 +252,10 @@ small { font-size: 12px; color: var(--ink-3); display: block; line-height: 1.4; 
 .menu li { border-top: 1px solid var(--line); }
 .menu button, .menu a { width: 100%; min-height: 52px; display: flex; align-items: center; gap: 12px; font-weight: 600; font-size: 15px; text-align: left; }
 .menu svg:last-child { margin-left: auto; color: var(--ink-mute); }
+.switch { position: relative; margin-left: auto; width: 46px; height: 28px; border-radius: var(--r-pill); background: #8a8a8a; transition: background-color 200ms; }
+.switch::after { content: ''; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); transition: transform 200ms var(--ease); }
+[aria-checked='true'] > .switch { background: var(--brand-red); }
+[aria-checked='true'] > .switch::after { transform: translateX(18px); }
 .chat { background: #e9efe9; border-radius: var(--r-card); padding: 20px 16px; margin-bottom: 12px; display: flex; justify-content: flex-end; }
 .chat p { max-width: 88%; background: #d9f3dc; padding: 10px 12px; border-radius: 12px 2px 12px 12px; font-size: 14px; box-shadow: 0 1px 1px rgba(0, 0, 0, 0.1); user-select: text; }
 
@@ -301,6 +307,7 @@ small { font-size: 12px; color: var(--ink-3); display: block; line-height: 1.4; 
   display: flex; align-items: center; padding-left: 16px; border-radius: var(--r-pill); font-size: 14px; font-weight: 600;
 }
 .speak-focus button { display: grid; place-items: center; width: 44px; height: 44px; }
+canvas.snow.faint:where(.speak > *) { position: fixed; z-index: auto; }
 .orb-spot { position: fixed; left: calc(50% - 74px); top: calc(50% - 74px); width: 148px; height: 148px; z-index: 2; }
 .orb {
   position: relative; width: 100%; height: 100%; border-radius: 50%; display: grid; place-items: center; color: #fff;
@@ -369,6 +376,7 @@ small { font-size: 12px; color: var(--ink-3); display: block; line-height: 1.4; 
   .tab-speak .tab-icon { width: auto; }
 
   /* The title sits on the red, with its numbers on a card to the right. */
+  .bar > .snow { display: none; }
   .bar { background: none; padding: 24px 0 20px; }
   .bar:has(dl) { display: flex; align-items: center; gap: 24px; }
   .bar-row { flex: 1; min-width: 0; }

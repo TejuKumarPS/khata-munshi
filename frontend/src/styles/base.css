@@ -73,6 +73,14 @@ button { border: 0; background: none; padding: 0; cursor: pointer; touch-action:
   background: url('./lines.svg') center / cover no-repeat;
 }
 
+/* Falling snow, drawn by ui/Snow.tsx. It lies on its parent's background, under everything else in there. */
+canvas.snow { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; max-width: none; margin: 0; pointer-events: none; opacity: 0.8; }
+canvas.snow.faint { opacity: 0.3; }
+
+/* The mic with its scarf. The scarf is drawn on the same grid as the icon. */
+.orb-mic { position: relative; display: block; }
+.orb-mic .scarf { position: absolute; inset: 0; overflow: visible; }
+
 /* Frosted glass: a web approximation, with a solid fallback first. */
 .glass {
   --glass-fill: rgba(255, 255, 255, 0.14);

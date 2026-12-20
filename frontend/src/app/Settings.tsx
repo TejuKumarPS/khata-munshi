@@ -1,9 +1,10 @@
-import { ArrowCounterClockwiseIcon, CaretRightIcon, HouseIcon, SignOutIcon } from '@phosphor-icons/react'
+import { ArrowCounterClockwiseIcon, CaretRightIcon, HouseIcon, SignOutIcon, SnowflakeIcon } from '@phosphor-icons/react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { ACCOUNTS_ON, signOut, useAccount } from '../account/session'
 import { clearNotes } from '../lib/local'
 import { useShop } from '../lib/shop'
+import { setSnow, useSnow } from '../lib/snow'
 import { Avatar } from '../ui/parts'
 import { Sheet } from '../ui/Sheet'
 import { useShell } from './ShellContext'
@@ -12,6 +13,7 @@ export function Settings({ open, onClose }: { open: boolean; onClose: () => void
   const { resetShop } = useShop()
   const { toast } = useShell()
   const { email, shopName } = useAccount()
+  const snow = useSnow()
   const [step, setStep] = useState<'menu' | 'sure' | 'busy' | 'failed'>('menu')
 
   const close = () => {
@@ -42,6 +44,11 @@ export function Settings({ open, onClose }: { open: boolean; onClose: () => void
             </p>
           </div>
           <ul className="menu">
+            <li>
+              <button type="button" role="switch" aria-checked={snow} onClick={() => setSnow(!snow)}>
+                <SnowflakeIcon size={20} /> Snow effect <i className="switch" aria-hidden="true" />
+              </button>
+            </li>
             <li>
               <button type="button" onClick={() => setStep('sure')}>
                 <ArrowCounterClockwiseIcon size={20} /> Reset sample shop <CaretRightIcon size={16} />

@@ -4,6 +4,7 @@ import { Link, useLocation } from 'react-router'
 import { rupees } from '../lib/format'
 import { Picture } from '../ui/Picture'
 import { Avatar, CountUp, Money } from '../ui/parts'
+import { Snow } from '../ui/Snow'
 import { Assistant } from './Assistant'
 import { Faq } from './Faq'
 import { Features } from './Features'
@@ -108,6 +109,7 @@ function Counter() {
 function Last() {
   return (
     <section className="last on-red lines">
+      <Snow />
       <Rise>
         <h2>Put the notebook down</h2>
         <p>Try it with a sample shop. Nothing to install.</p>

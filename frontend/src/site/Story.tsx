@@ -2,6 +2,7 @@ import { MicrophoneIcon } from '@phosphor-icons/react'
 import { motion, useMotionValueEvent, useScroll, useTransform, type MotionStyle, type MotionValue } from 'motion/react'
 import { useRef } from 'react'
 import { Avatar, Money } from '../ui/parts'
+import { Scarf } from '../ui/Scarf'
 import { Wave } from '../ui/Wave'
 import { STORE } from './start'
 
@@ -67,7 +68,10 @@ export function Story() {
                 <i />
               </motion.div>
               <span className="orb">
-                <MicrophoneIcon size={44} weight="fill" />
+                <span className="orb-mic">
+                  <MicrophoneIcon size={44} weight="fill" />
+                  <Scarf size={44} />
+                </span>
               </span>
             </motion.div>
             <p className="phone-said">

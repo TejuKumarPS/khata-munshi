@@ -11,6 +11,7 @@ import { useBuilt, useShop } from '../lib/shop'
 import type { Reminder } from '../lib/types'
 import { Picture } from '../ui/Picture'
 import { Avatar, Money, Problem } from '../ui/parts'
+import { Snow } from '../ui/Snow'
 import { ReminderSheet, type Owing } from './ReminderSheet'
 import { useShell } from './ShellContext'
 
@@ -85,6 +86,7 @@ export function Reminders() {
   return (
     <>
       <header className="bar on-red">
+        <Snow faint />
         <div className="bar-row">
           <h1>Reminders</h1>
           <button

@@ -141,6 +141,7 @@ html.lenis, html.lenis body { height: auto; }
 .talks-art img { height: var(--tall); width: auto; max-width: none; }
 
 /* Features */
+.hero, .features, .last, .family, .makers { isolation: isolate; }
 .features, .last { position: relative; }
 .features > *, .last > * { position: relative; }
 .features { color: #fff; background: radial-gradient(60% 50% at 70% 30%, #c42d39, transparent), linear-gradient(#a3161f, #87121a); padding: 88px var(--pad) 96px; }

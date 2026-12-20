@@ -7,6 +7,7 @@ import { ease, spring } from '../lib/motion'
 import { useWide } from '../lib/wide'
 import { ShopProvider } from '../lib/shop'
 import { Logo } from '../ui/Logo'
+import { Snow } from '../ui/Snow'
 import { ShellContext, type Toast } from './ShellContext'
 import '../styles/app.css'
 
@@ -193,6 +194,7 @@ export function Shell() {
           Skip to content
         </a>
         <div className="app">
+          {wide && !pathname.startsWith('/app/speak') && <Snow faint />}
           <main id="main" tabIndex={-1}>
             <AnimatePresence initial={false} custom={wide}>
               <Page key={wide && pathname.startsWith('/app/ledger') ? 'ledger' : pathname} dir={route.dir}>

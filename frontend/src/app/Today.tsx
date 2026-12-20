@@ -12,6 +12,7 @@ import { daySummary } from '../lib/sentences'
 import { useBuilt, useResource, useShop } from '../lib/shop'
 import type { Entry, LedgerCustomer, Summary } from '../lib/types'
 import { Avatar, CountUp, Money, Problem, RowBones } from '../ui/parts'
+import { Snow } from '../ui/Snow'
 import { Settings } from './Settings'
 
 interface Line extends Entry {
@@ -78,6 +79,7 @@ export function Today() {
   return (
     <>
       <header className="bar on-red">
+        <Snow faint />
         <div className="bar-row">
           <div className="bar-name">
             <h1>Today</h1>

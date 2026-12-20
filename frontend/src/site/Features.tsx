@@ -1,6 +1,7 @@
 import { motion, useMotionValue, useReducedMotion, useScroll, useSpring, useTransform } from 'motion/react'
 import { useRef, type PointerEvent } from 'react'
 import { Picture } from '../ui/Picture'
+import { Snow } from '../ui/Snow'
 import { Rise } from './Rise'
 
 const CARDS = [
@@ -55,6 +56,7 @@ function Card({ c }: { c: (typeof CARDS)[number] }) {
 export function Features() {
   return (
     <section id="product" className="features on-red lines">
+      <Snow />
       <Rise>
         <h2>Three jobs, off your hands</h2>
       </Rise>

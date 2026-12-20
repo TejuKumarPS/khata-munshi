@@ -9,7 +9,9 @@ import { problems } from '../lib/problems'
 import { useShop } from '../lib/shop'
 import { TIMING, useTiming } from '../lib/timing'
 import type { LedgerCustomer } from '../lib/types'
+import { Scarf } from '../ui/Scarf'
 import { Sheet } from '../ui/Sheet'
+import { Snow } from '../ui/Snow'
 import { Wave } from '../ui/Wave'
 import { useVoiceFlow, type FlowError, type Phase } from '../voice/useVoiceFlow'
 import { Result } from './Results'
@@ -170,6 +172,7 @@ export function Speak() {
         <i />
         <i />
       </div>
+      <Snow faint />
       <motion.header className="speak-head" {...veil(!alone)}>
         <h1>{shopName}</h1>
         <button type="button" className="icon-btn" aria-label="Settings" onClick={() => setSettings(true)}>
@@ -212,7 +215,14 @@ export function Speak() {
           disabled={thinking || sheet}
           onClick={tapOrb}
         >
-          {listening ? <StopIcon size={48} weight="fill" /> : <MicrophoneIcon size={60} weight="fill" />}
+          {listening ? (
+            <StopIcon size={48} weight="fill" />
+          ) : (
+            <span className="orb-mic">
+              <MicrophoneIcon size={60} weight="fill" />
+              <Scarf size={60} />
+            </span>
+          )}
         </button>
       </motion.div>
 
